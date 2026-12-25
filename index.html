@@ -1,0 +1,2733 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Curling Tactics – 3D Simulator</title>
+<style>
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:#0d151e;color:#f3f6f9;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+h1{text-align:center;font-size:22px;margin:6px 0 4px;letter-spacing:.5px}
+h2{font-size:17px;margin:0 0 10px;color:#e3effa}
+p{color:#b8c7d4;line-height:1.4;margin:6px 0}
+.panel{background:#172432;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+button{border:0;border-radius:10px;background:#2e465c;color:#fff;padding:12px 10px;font-size:14px;font-weight:600;cursor:pointer;touch-action:manipulation;transition:background .15s}
+button.primary{background:#0984cc}
+button.success{background:#1b8a5a}
+button.warn{background:#c26d18}
+button.active{outline:2px solid #38bdf8;background:#0b6ba3}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.row button{flex:1;min-width:85px}
+input[type=file]{width:100%;padding:8px 0;color:#cbd7e1}
+input[type=range]{width:100%;height:28px;accent-color:#0984cc}
+label{display:block;margin:10px 0 2px;font-size:14px}
+.small{font-size:12px;color:#9eb0c0}
+canvas{display:block;width:100%;height:auto;background:#dcecf4;border-radius:10px;touch-action:none}
+#view3d{width:100%;height:min(460px,55vh);display:block;border-radius:10px;background:#b9d5e5;touch-action:none}
+#status,#status3d{color:#7dd3fc;font-weight:600;min-height:20px;margin-top:8px;font-size:14px}
+.stats{display:flex;justify-content:space-between;font-size:12px;color:#cbd7e1;margin-top:8px}
+.color-badge{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:middle;border:1px solid #fff}
+.note{background:#213344;padding:10px;border-radius:9px;font-size:12px;color:#cbd9e6;margin-top:10px;line-height:1.45}
+.zoom-box{background:#1f3142;padding:10px;border-radius:10px;margin:8px 0;border:1px solid #2e4861}
+#sweepBox{position:fixed;left:0;right:0;bottom:0;z-index:20;display:none;gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px));background:rgba(13,21,30,.92)}
+#sweepBox button{flex:1;min-height:72px;touch-action:none}
+#sweepBox,#sweepBox *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+/* Fullskjerm (laget med CSS, siden iPhone ikke støtter vanlig fullskjerm for slike elementer) */
+#stage.full{position:fixed!important;inset:0;z-index:10;display:flex;flex-direction:column;background:#0d151e;padding-top:env(safe-area-inset-top,0px)}
+#stage.full #view3d{flex:1;min-height:0;height:auto;border-radius:0}
+#stage.full #fullBtn,#stage.full #mini{margin-top:env(safe-area-inset-top,0px)}
+#stage.full #spinBox{margin:0;border-radius:0;padding:4px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+#stage.full #spinBox label{margin:2px 0;text-align:center}
+#stage.full #spinBox p{display:none}
+#stage.full #spinBox .row{margin-top:4px}
+#stage.full #spinBox button{padding:10px}
+#stage.full #status3d{margin:0;padding:6px 10px;font-size:12px}
+#stage.full #gauge{bottom:280px!important}
+#stage.full #gaugeTxt{bottom:245px!important}
+#homePanel{max-width:760px;margin:22px auto;padding:22px;background:linear-gradient(145deg,#1c3448,#142230);border:1px solid #31516a}
+#homePanel h1{font-size:30px;letter-spacing:1.5px;margin:4px 0 8px}
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.mode-card{min-height:112px;text-align:left;padding:15px;background:#243c50;border:1px solid #3a5b74;border-radius:13px}
+.mode-card strong{display:block;font-size:16px;margin-bottom:7px}
+.mode-card span{display:block;color:#c1d1dd;font-size:12px;line-height:1.4;font-weight:400}
+.mode-card.special{background:linear-gradient(135deg,#4b3374,#23476a)}
+#modeBar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#effectStatus{font-size:12px;color:#fbbf24;margin-top:6px}
+@media(max-width:430px){.mode-grid{grid-template-columns:1fr}.mode-card{min-height:88px}}
+</style>
+</head>
+<body>
+<section class="panel" id="homePanel">
+  <h1>CURLING TACTICS</h1>
+  <p style="text-align:center">Velg spillmodus</p>
+  <div class="mode-grid">
+    <button class="mode-card" onclick="chooseMode('setup')"><strong>Sett opp situasjon</strong><span>Last opp et bilde av boet, plasser steiner manuelt og spill videre fra situasjonen.</span></button>
+    <button class="mode-card" onclick="chooseMode('friends')"><strong>Vanlig kamp mot venner</strong><span>Spill annenhver stein på samme enhet. Lag 1 og Lag 2 bytter automatisk.</span></button>
+    <button class="mode-card" onclick="chooseMode('bot')"><strong>Kamp mot bot</strong><span>Spill mot en datastyrt motstander som legger steiner mot tee og forsøker å slå ut dine.</span></button>
+    <button class="mode-card special" onclick="chooseMode('chaos')"><strong>Spesialmodus mot venner</strong><span>To lag på samme telefon, med porter på banen og spesialsteiner.</span></button>
+    <button class="mode-card special" onclick="chooseMode('chaosbot')"><strong>Spesialmodus mot bot</strong><span>Porter og spesialsteiner mot en datastyrt motstander.</span></button>
+  </div>
+</section>
+<div id="gameUI" hidden>
+<div id="modeBar" class="panel"><div><b id="modeName">Sett opp situasjon</b><div id="effectStatus">Vanlig curlingfysikk</div></div><button id="homeBtn" type="button">← Forside</button></div>
+<section id="botDifficultyWrap" class="panel" hidden><label for="botDifficulty">Bot-vanskelighet</label><select id="botDifficulty" style="width:100%;padding:12px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:16px"><option value="easy">Lett</option><option value="medium" selected>Middels</option><option value="hard">Vanskelig</option><option value="expert">Ekspert</option></select></section>
+<h1>CURLING TACTICS</h1>
+<p style="text-align:center;font-size:13px">Smart steinskanning + 3D-simulator</p>
+
+<!-- STEG 1: SKANN BANE -->
+<section class="panel" id="scanPanel">
+<h2>1. Skann banen fra bilde</h2>
+<input id="photo" type="file" accept="image/*">
+<div id="cvstatus" class="small">Bildeanalyse klar.</div>
+
+<div class="row">
+  <button id="manualBtn" type="button">✏️ Legg til steiner manuelt</button>
+</div>
+
+<div id="calibrationBox" hidden>
+  <div id="manualBox" class="zoom-box" hidden>
+  <p class="small" style="margin:0">Legg til, flytt eller slett steiner, og endre boet. Trykk på en stein for å velge den. Zoom med to fingre.</p>
+  <div class="row">
+    <button id="center" type="button">1. Marker sentrum (Tee)</button>
+    <button id="radius" type="button">2. Marker sidekant (12-fot)</button>
+  </div>
+
+  <label>Perspektiv / ovalt bo: <b id="ovalTxt">100 %</b></label>
+  <input id="ovalRatio" type="range" min="25" max="120" value="100">
+
+  <div class="row">
+    <button id="pickA" type="button"><span id="dotA" class="color-badge" style="background:#d32f2f"></span>Pek ut Lag 1-farge</button>
+    <button id="pickB" type="button"><span id="dotB" class="color-badge" style="background:#fbc02d"></span>Pek ut Lag 2-farge</button>
+  </div>
+
+  <div class="row">
+    <button id="panMode" type="button">Flytt bilde</button>
+    <button id="addA" type="button">+ Lag 1</button>
+    <button id="addB" type="button">+ Lag 2</button>
+    <button id="delete" type="button">Slett</button>
+    <button id="flip" type="button">Bytt lag</button>
+  </div>
+  <div class="row">
+    <button id="clear" type="button">Nullstill</button>
+  </div>
+  </div>
+
+  <div id="status">Velg et bilde, så finnes boet og steinene automatisk.</div>
+  <canvas id="board" width="900" height="1200" style="margin-top:8px"></canvas>
+  <div class="stats"><span id="count">0 steiner registrert</span><span id="chosen">Ingen valgt</span></div>
+
+  <div class="row" style="margin-top:12px">
+    <button id="start3dBtn" type="button" class="success" style="font-size:16px;padding:14px">Start 3D-simulator med dette oppsettet →</button>
+  </div>
+</div>
+</section>
+
+<!-- STEG 2: 3D SIMULATOR -->
+<section class="panel" id="sim3dPanel">
+<h2>2. 3D-simulator (ekte banemål)</h2>
+<p class="small"><b>Dra fingeren oppover</b> på isen for å velge fart og retning, sveip sidelengs for å velge curl, og trykk «Kast steinen». Kameraet følger høyt over steinen og bytter til oversiktsbilde rett ovenfra når steinen krysser rød hogline!</p>
+<div id="stage" style="position:relative">
+<canvas id="view3d"></canvas>
+<div id="banner" style="position:absolute;left:0;right:0;top:34%;text-align:center;font-size:30px;font-weight:800;text-shadow:0 2px 6px #000,0 0 3px #000;opacity:0;transition:opacity .25s;pointer-events:none"></div>
+<button id="fullBtn" type="button" style="position:absolute;left:8px;top:8px;padding:9px 12px;background:rgba(13,21,30,.82)">⛶ Fullskjerm</button>
+<canvas id="mini" style="position:absolute;right:8px;top:8px;width:92px;height:170px;background:#eaf6fb;border:2px solid #fff;box-shadow:0 2px 10px rgba(0,0,0,.45);pointer-events:none"></canvas>
+<div id="gauge" hidden style="position:absolute;left:10px;top:60px;bottom:60px;width:26px;border:2px solid #fff;border-radius:13px;overflow:hidden;background:linear-gradient(to top,#22c55e,#facc15 55%,#ef4444);pointer-events:none">
+ <div id="gaugeCover" style="position:absolute;left:0;right:0;top:0;height:100%;background:rgba(13,21,30,.8)"></div>
+</div>
+<div id="gaugeTxt" hidden style="position:absolute;left:8px;bottom:22px;padding:4px 9px;border-radius:8px;font-weight:700;color:#0d151e;pointer-events:none"></div>
+</div>
+
+<div id="spinBox" class="zoom-box">
+  <label style="margin-top:0">Curl / spinn: <b id="curltxt">0 (Ukontrollert)</b></label>
+  <input id="curl" type="range" min="-100" max="100" value="0" hidden>
+  <p class="small" style="margin:2px 0">Sveip sidelengs på isen for å velge curl.</p>
+  <div class="row" id="kindRow" hidden><button type="button" data-kind="normal" style="min-width:0;padding:9px 2px;font-size:12px">🥌<br>Vanlig</button><button type="button" data-kind="bomb" style="min-width:0;padding:9px 2px;font-size:12px">💣<br>Bombe</button><button type="button" data-kind="heavy" style="min-width:0;padding:9px 2px;font-size:12px">🏋️<br>Tung</button><button type="button" data-kind="ghost" style="min-width:0;padding:9px 2px;font-size:12px">👻<br>Spøkelse</button></div>
+  <div class="row"><button id="hintBtn" type="button" class="warn" style="flex:0 1 auto;min-width:0">💡 Beste kast</button><button id="throw3dBtn" type="button" class="success" disabled style="font-size:17px;padding:15px">Kast steinen</button><button id="nextBtn" type="button" class="primary" hidden style="font-size:17px;padding:15px"></button></div>
+</div>
+
+
+<label>Fart (finjustering): <b id="speedtxt">64 %</b></label>
+<input id="speed" type="range" min="15" max="100" step="0.1" value="64">
+
+<label>Utslippsvinkel: <b id="angleTxt">0.0°</b></label>
+<input id="angle" type="range" min="-12" max="12" step="0.05" value="0">
+
+<div class="row">
+  <button id="color3d" type="button">Kaster: Lag 1</button>
+  <button id="matchBtn" type="button" class="warn">Start kamp</button>
+</div>
+
+<div class="row">
+  <button id="resetShot3d" type="button">Nullstill til skannet oppsett</button>
+  <button id="backToScanBtn" type="button">Tilbake til skanning</button>
+</div>
+
+<div id="status3d">3D-banen er klar! Dra oppover på isen for å velge fart og retning.</div>
+
+<div class="note">
+  <b>Regler og kosting i 3D-simulatoren:</b><br>
+  • <b>Kost MOT curl:</b> Holder steinen rettere (hindrer sving) og gir mer lengde.<br>
+  • <b>Kost BEGGE:</b> Gir maksimal lengde med normal sving.<br>
+  • <b>Kost MED curl:</b> Får steinen til å svinge (curle) enda mer inn i boet.<br>
+  • <b>Kamera & regler:</b> Når steinen krysser rød hogline, flytter kameraet seg rett ovenfra og ned i boet. Steiner som stopper før hogline, går over backline eller treffer sidevantet tas ut av spill.
+</div>
+</section>
+
+</div><!-- gameUI -->
+<div id="hintMenu" hidden style="position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.65);overflow:auto;padding:16px">
+ <div class="panel" style="max-width:380px;margin:4vh auto">
+  <h2>💡 Beste kast – hvordan står det?</h2>
+  <label for="hintTeam">Hvem kaster?</label><select id="hintTeam" style="width:100%;padding:11px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:16px"></select>
+  <div style="display:flex;gap:8px"><div style="flex:1"><label for="hintA">Poeng Lag 1</label><select id="hintA" style="width:100%;padding:11px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:16px"></select></div><div style="flex:1"><label for="hintB">Poeng Lag 2</label><select id="hintB" style="width:100%;padding:11px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:16px"></select></div></div>
+  <label for="hintStone">Hvilken stein i omgangen? (1–16)</label><select id="hintStone" style="width:100%;padding:11px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:16px"></select>
+  <label for="hintEnds">Omganger igjen (med denne)</label><select id="hintEnds" style="width:100%;padding:11px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:16px"></select>
+  <p id="hintHammer" class="small"></p>
+  <div class="row"><button id="hintCancel" type="button">Avbryt</button><button id="hintGo" type="button" class="success">Finn beste kast</button></div>
+ </div>
+</div>
+
+<div id="sweepBox" oncontextmenu="return false">
+  <button id="sweepAntiBtn" type="button" style="padding:14px 4px;font-size:13px;touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.4)">Kost MOT<br><span style="font-size:11px;font-weight:normal">Rettere</span></button>
+  <button id="sweepBothBtn" type="button" class="primary" style="padding:14px 4px;font-size:13px;touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.4)">Kost BEGGE<br><span style="font-size:11px;font-weight:normal">Lengst</span></button>
+  <button id="sweepWithBtn" type="button" style="padding:14px 4px;font-size:13px;touch-action:none;box-shadow:0 2px 8px rgba(0,0,0,.4)">Kost MED<br><span style="font-size:11px;font-weight:normal">Mer sving</span></button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), cvn=$("board"),ctx=cvn.getContext("2d");
+let image=new Image(), loaded=false;
+let center=null, houseR=null, ovalY=1.0, stones=[], selected=-1, mode="select", drag=null;
+let throwTeam="A";
+let gameMode="setup", specialZones=[], specialZoneMeshes=[], botPending=false;
+
+let zoom=1.0, panX=0, panY=0;
+let activePointers=new Map(), pinchStartDist=0, pinchStartZoom=1, lastPanMid=null;
+let loupePos=null;
+
+let teamA={name:"Lag 1", hex:"#d32f2f", threeHex:0xd32f2f, hsv:null};
+let teamB={name:"Lag 2", hex:"#fbc02d", threeHex:0xfbc02d, hsv:null};
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function say(t){$("status").textContent=t}
+
+function clampPan(){
+ const maxPanX = Math.max(0, (cvn.width * zoom - cvn.width) / 2);
+ const maxPanY = Math.max(0, (cvn.height * zoom - cvn.height) / 2);
+ panX = clamp(panX, -maxPanX, maxPanX);
+ panY = clamp(panY, -maxPanY, maxPanY);
+}
+
+function setZoom(newZoom){
+ zoom = clamp(newZoom, 1.0, 4.5);
+ clampPan();
+ draw();
+}
+
+$("photo").onchange=e=>{
+ const f=e.target.files[0];if(!f)return;
+ const url=URL.createObjectURL(f);
+ image.onload=()=>{
+  loaded=true;blankSheet=false;
+  const scale=Math.min(1000/image.width,1400/image.height);
+  cvn.width=Math.round(image.width*scale);
+  cvn.height=Math.round(image.height*scale);
+  center=null;houseR=null;stones=[];selected=-1;
+  panX=0; panY=0; setZoom(1.0);
+  $("calibrationBox").hidden=false;
+  draw();
+    if(detectHouse()) detectStones(); // skanner med en gang
+  else say("Fant ikke boet. Åpne «Legg til steiner manuelt» og marker sentrum og sidekant.");
+  URL.revokeObjectURL(url);
+ };
+ image.src=url;
+};
+
+// Manuelt oppsett. Uten bilde tegnes en tom bane man kan plassere steiner på
+let blankSheet=false;
+function makeBlankSheet(){
+ const c=document.createElement("canvas");c.width=900;c.height=1800;
+ const g=c.getContext("2d"), R=340, x=450, y=450, m=R/1.83;
+ g.fillStyle="#eaf4f8";g.fillRect(0,0,900,1800);
+ [[1,"#1d63b8"],[1.22/1.83,"#fff"],[0.61/1.83,"#c62828"],[0.15/1.83,"#fff"]].forEach(([f,col])=>{g.beginPath();g.arc(x,y,R*f,0,Math.PI*2);g.fillStyle=col;g.fill()});
+ g.fillStyle="#2b4c63";g.fillRect(0,y-2,900,4);g.fillRect(0,y-1.83*m-2,900,4);g.fillRect(x-2,0,4,1800);
+ g.fillStyle="#c62828";g.fillRect(0,y+6.4*m-9,900,18);
+ image.onload=()=>{
+  loaded=true;blankSheet=true;cvn.width=900;cvn.height=1800;
+  center={x,y};houseR=R;ovalY=1;stones=[];selected=-1;
+  $("ovalRatio").value=100;$("ovalTxt").textContent="100 %";
+  $("calibrationBox").hidden=false;
+  panX=0;panY=0;setZoom(1.0);
+  say("Tom bane er klar. Trykk «+ Lag 1» eller «+ Lag 2», og så på banen.");
+ };
+ image.src=c.toDataURL();
+}
+$("manualBtn").onclick=()=>{
+ const box=$("manualBox"), open=box.hidden;
+ box.hidden=!open;
+ $("manualBtn").classList.toggle("active",open);
+ if(open&&!loaded)makeBlankSheet();
+ if(!open)setMode("select");
+};
+
+$("ovalRatio").oninput=()=>{
+ ovalY=Number($("ovalRatio").value)/100;
+ $("ovalTxt").textContent=$("ovalRatio").value+" %";
+ draw();
+};
+
+function radius(){return houseR?houseR*(0.145/1.83):cvn.width*.022}
+
+function screenToImagePos(e){
+ const r=cvn.getBoundingClientRect();
+ const sx=(e.clientX - r.left) * cvn.width / r.width;
+ const sy=(e.clientY - r.top) * cvn.height / r.height;
+ const cx=cvn.width/2, cy=cvn.height/2;
+ return {
+  x: (sx - cx - panX) / zoom + cx,
+  y: (sy - cy - panY) / zoom + cy
+ };
+}
+
+function findStone(p){let ix=-1,bd=Infinity;stones.forEach((s,i)=>{let d=Math.hypot(s.x-p.x,(s.y-p.y)/ovalY);if(d<radius()*1.8&&d<bd){ix=i;bd=d}});return ix}
+function setMode(m){mode=m;["center","radius","pickA","pickB","panMode","addA","addB"].forEach(id=>$(id).classList.toggle("active",id===m))}
+
+$("center").onclick=()=>{setMode("center");say("Trykk midt i boet (Tee) på bildet.")};
+$("radius").onclick=()=>{if(!center)return say("Marker sentrum først.");setMode("radius");say("Trykk på sidekanten (venstre eller høyre ytterkant) av 12-fot-ringen.")};
+$("pickA").onclick=()=>{if(!loaded)return;if(zoom<1.8)setZoom(2.2);setMode("pickA");say("Dra fingeren over en stein for Lag 1 (se lupen) og slipp for å velge farge!")};
+$("pickB").onclick=()=>{if(!loaded)return;if(zoom<1.8)setZoom(2.2);setMode("pickB");say("Dra fingeren over en stein for Lag 2 (se lupen) og slipp for å velge farge!")};
+$("panMode").onclick=()=>{setMode("panMode");say("Dra med én finger for å flytte rundt i det innzoomede bildet.")};
+$("addA").onclick=()=>{setMode("addA");say("Trykk på bildet for å legge til en stein for Lag 1.")};
+$("addB").onclick=()=>{setMode("addB");say("Trykk på bildet for å legge til en stein for Lag 2.")};
+$("delete").onclick=()=>{if(selected>=0){stones.splice(selected,1);selected=-1;draw()}};
+$("flip").onclick=()=>{if(selected>=0){stones[selected].team=stones[selected].team==="A"?"B":"A";draw()}};
+$("clear").onclick=()=>{stones=[];center=null;houseR=null;selected=-1;teamA.hsv=null;teamB.hsv=null;draw();say("Nullstilt. Marker sentrum på nytt.")};
+
+function rgbToHex(r,g,b){
+ return "#"+[r,g,b].map(x=>Math.round(x).toString(16).padStart(2,"0")).join("");
+}
+
+
+function sampleColorAt(p,teamObj,dotId){
+ const d=pixels(),w=cvn.width,n=w*cvn.height;
+ const x=clamp(Math.round(p.x),2,w-3),y=clamp(Math.round(p.y),2,cvn.height-3),i=y*w+x;
+ const r=d[i*4],g=d[i*4+1],b=d[i*4+2];
+ teamObj.hex=rgbToHex(r,g,b);
+ teamObj.threeHex=(r<<16)|(g<<8)|b;
+ const c=hsvPlanes(d,n);
+ teamObj.hsv={h:c.H[i],s:c.S[i]};
+ $(dotId).style.background=teamObj.hex;
+ updateTeamButtonLabels();
+}
+
+function updateTeamButtonLabels(){
+ $("addA").innerHTML=`<span class="color-badge" style="background:${teamA.hex}"></span>+ Lag 1`;
+ $("addB").innerHTML=`<span class="color-badge" style="background:${teamB.hex}"></span>+ Lag 2`;
+ if($("kindRow"))updateKindRow();
+ $("color3d").innerHTML=`<span class="color-badge" style="background:${throwTeam==="A"?teamA.hex:teamB.hex}"></span>Kaster: ${throwTeam==="A"?"Lag 1":"Lag 2"}`;
+}
+
+cvn.addEventListener("pointerdown",e=>{
+ if(!loaded)return;
+ activePointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+ try{cvn.setPointerCapture(e.pointerId);}catch(err){}
+
+ if(activePointers.size === 2){
+  drag=null; loupePos=null;
+  const pts=[...activePointers.values()];
+  pinchStartDist=Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y) || 1;
+  pinchStartZoom=zoom;
+  lastPanMid={x:(pts[0].x+pts[1].x)/2, y:(pts[0].y+pts[1].y)/2};
+  return;
+ }
+
+ const p=screenToImagePos(e);
+ if(mode==="panMode"){
+  drag={kind:"pan", lastX:e.clientX, lastY:e.clientY};
+  return;
+ }
+ if(mode==="pickA" || mode==="pickB"){
+  loupePos=p;
+  drag={kind:mode};
+  draw();
+  return;
+ }
+ // Trykk utføres først når fingeren slippes, så to-finger-zoom ikke markerer noe
+ if(["center","radius","addA","addB"].includes(mode)){
+  drag={kind:"tap", p};
+  return;
+ }
+ let i=findStone(p);
+ if(i>=0){selected=i;drag={kind:"stone",i};draw();return}
+});
+
+cvn.addEventListener("pointermove",e=>{
+ if(!activePointers.has(e.pointerId))return;
+ activePointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+
+ if(activePointers.size === 2 && lastPanMid){
+  const pts=[...activePointers.values()];
+  const dist=Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y) || 1;
+  const mid={x:(pts[0].x+pts[1].x)/2, y:(pts[0].y+pts[1].y)/2};
+  const r=cvn.getBoundingClientRect();
+  panX += (mid.x - lastPanMid.x) * (cvn.width / r.width);
+  panY += (mid.y - lastPanMid.y) * (cvn.height / r.height);
+  lastPanMid=mid;
+  setZoom(pinchStartZoom * (dist / pinchStartDist));
+  return;
+ }
+
+ if(!drag)return;
+ if(drag.kind==="pan"){
+  const r=cvn.getBoundingClientRect();
+  panX += (e.clientX - drag.lastX) * (cvn.width / r.width);
+  panY += (e.clientY - drag.lastY) * (cvn.height / r.height);
+  drag.lastX=e.clientX; drag.lastY=e.clientY;
+  clampPan(); draw(); return;
+ }
+ const p=screenToImagePos(e);
+ if(drag.kind==="pickA" || drag.kind==="pickB"){
+  loupePos=p;
+  draw(); return;
+ }
+ if(drag.kind==="stone"){
+  stones[drag.i].x=p.x; stones[drag.i].y=p.y;
+  draw();
+ }
+});
+
+function tapAction(p){
+ if(mode==="center"){center=p;houseR=null;setMode("radius");say("Sentrum registrert. Trykk nå på sidekanten av 12-fot-ringen.");draw();return}
+ if(mode==="radius"){
+  const dx=Math.abs(p.x-center.x),dy=Math.abs(p.y-center.y);
+  houseR=dx>8?Math.hypot(dx,dy/ovalY):dy/ovalY;
+  setMode("select");
+  if(!stones.length&&!blankSheet) return detectStones();
+  say("Boet er endret. Steinene er beholdt.");
+  draw();return;
+ }
+ if(mode==="addA"||mode==="addB"){
+  stones.push({x:p.x,y:p.y,team:mode==="addA"?"A":"B",manual:true});
+  selected=stones.length-1;setMode("select");say("Stein lagt til.");draw();return;
+ }
+}
+
+function endPointer2D(e){
+ activePointers.delete(e.pointerId);
+ if(activePointers.size < 2){
+  lastPanMid=null;
+ }
+ if(!drag)return;
+ if(drag.kind==="tap"){
+  const p=drag.p; drag=null;
+  if(e.type==="pointerup") tapAction(p);
+  return;
+ }
+ if((drag.kind==="pickA" || drag.kind==="pickB") && loupePos){
+  const isA = drag.kind==="pickA";
+  sampleColorAt(loupePos, isA?teamA:teamB, isA?"dotA":"dotB");
+  loupePos=null;
+  drag=null;
+  setMode("select");
+  say("Farge for "+(isA?"Lag 1":"Lag 2")+" hentet!");
+  draw();
+  if(center && houseR) detectStones();
+  return;
+ }
+ drag=null;
+ loupePos=null;
+ draw();
+}
+cvn.addEventListener("pointerup",endPointer2D);
+cvn.addEventListener("pointercancel",endPointer2D);
+
+// Ren JavaScript-bildeanalyse (ingen nedlasting nødvendig)
+// Hvitbalanse: isen skal være hvit, ellers blir fargene feil under blått lys
+function balance(d,n){
+ const gain=[0,1,2].map(c=>{const a=[];for(let i=0;i<n;i+=17)a.push(d[i*4+c]);a.sort((x,y)=>x-y);return 235/Math.max(40,a[(a.length*0.7)|0])});
+ const o=new Uint8ClampedArray(n*4);
+ for(let i=0;i<n*4;i++)o[i]=i%4<3?d[i]*gain[i%4]:255;
+ return o;
+}
+function hsvPlanes(raw,n){
+ const d=balance(raw,n);
+ const H=new Float32Array(n),S=new Float32Array(n),V=new Float32Array(n);
+ for(let i=0;i<n;i++){
+  const r=d[i*4],g=d[i*4+1],b=d[i*4+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b),c=mx-mn;
+  let h=0;
+  if(c) h=mx===r?((g-b)/c+6)%6:mx===g?(b-r)/c+2:(r-g)/c+4;
+  H[i]=h*60;S[i]=mx?c/mx:0;V[i]=mx;
+ }
+ return {H,S,V};
+}
+function blobs(mask,w,h){
+ const seen=new Uint8Array(w*h),out=[],st=[];
+ for(let i=0;i<w*h;i++){
+  if(!mask[i]||seen[i])continue;
+  const p=[];seen[i]=1;st.push(i);
+  while(st.length){
+   const k=st.pop(),x=k%w,y=(k-x)/w;p.push(k);
+   for(const q of [x>0?k-1:-1,x<w-1?k+1:-1,y>0?k-w:-1,y<h-1?k+w:-1])
+    if(q>=0&&mask[q]&&!seen[q]){seen[q]=1;st.push(q)}
+  }
+  out.push(p);
+ }
+ return out;
+}
+// Tetter smale sprekker (banens linjer deler ellers ringen i biter)
+function close(m,w,h,r){
+ const pass=(src,val)=>{
+  let cur=src;
+  for(const step of [1,w]){
+   const o=cur.slice(),len=step===1?w:h,lines=step===1?h:w;
+   for(let l=0;l<lines;l++){const base=step===1?l*w:l;
+    for(let i=0;i<len;i++)if(cur[base+i*step]===val)for(let j=Math.max(0,i-r);j<=Math.min(len-1,i+r);j++)o[base+j*step]=val;
+   }
+   cur=o;
+  }
+  return cur;
+ };
+ return pass(pass(m,1),0);
+}
+function solve(A,b){
+ const n=b.length;
+ for(let i=0;i<n;i++){
+  let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;
+  [A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];
+  if(Math.abs(A[i][i])<1e-12)return null;
+  for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i];}
+ }
+ const x=Array(n);
+ for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i];}
+ return x;
+}
+// Ellipse x² + B·y² + C·x + D·y + E = 0 (koordinater delt på s)
+function fitEllipse(pts,s){
+ const M=[0,1,2,3].map(()=>[0,0,0,0]),v=[0,0,0,0];
+ for(const [px,py] of pts){
+  const x=px/s,y=py/s,f=[y*y,x,y,1],t=-x*x;
+  for(let i=0;i<4;i++){v[i]+=f[i]*t;for(let j=0;j<4;j++)M[i][j]+=f[i]*f[j];}
+ }
+ const k=solve(M,v);if(!k)return null;
+ const [B,C,D,E]=k;if(B<=0)return null;
+ const x0=-C/2,y0=-D/(2*B),R=x0*x0+B*y0*y0-E;if(R<=0)return null;
+ return {x:x0*s,y:y0*s,rx:Math.sqrt(R)*s,ry:Math.sqrt(R/B)*s};
+}
+// Finner ytterkanten av den største fargede ringen (tåler at ringen er delvis utenfor bildet)
+function findHouse(d,w,h){
+ const {H,S,V}=hsvPlanes(d,w*h);
+ const bands=[x=>x<18||x>325,x=>x>=20&&x<75,x=>x>=80&&x<170,x=>x>=190&&x<265];
+ let best=null;
+ for(const band of bands){
+  const m=new Uint8Array(w*h);let count=0;
+  for(let i=0;i<w*h;i++)if(S[i]>0.22&&V[i]>50&&band(H[i])){m[i]=1;count++;}
+  if(count>w*h*0.45)continue; // dette er isfargen
+  for(const p of blobs(close(m,w,h,5),w,h)){
+   if(p.length<w*h*0.025)continue;
+   let cx=0,cy=0;for(const k of p){cx+=k%w;cy+=(k/w)|0}cx/=p.length;cy/=p.length;
+   let e=null,used=0;
+   for(let it=0;it<5;it++){
+    const far=Array(180).fill(null),dist=Array(180).fill(0);
+    for(const k of p){
+     const x=k%w,y=(k/w)|0,dx=x-cx,dy=y-cy,a=Math.min(179,((Math.atan2(dy,dx)+Math.PI)*90/Math.PI)|0),r=dx*dx+dy*dy;
+     if(r>dist[a]){dist[a]=r;far[a]=[x,y]}
+    }
+    let pts=far.filter(q=>q&&q[0]>3&&q[1]>3&&q[0]<w-4&&q[1]<h-4);
+    for(let t=0;t<4&&pts.length>20;t++){
+     e=fitEllipse(pts,w);if(!e)break;
+     const err=q=>Math.abs(Math.hypot((q[0]-e.x)/e.rx,(q[1]-e.y)/e.ry)-1);
+     const lim=Math.max(0.025,pts.map(err).sort((a,b)=>a-b)[(pts.length*0.8)|0]);
+     pts=pts.filter(q=>err(q)<=lim);
+    }
+    if(!e)break;
+    used=pts.filter(q=>Math.abs(Math.hypot((q[0]-e.x)/e.rx,(q[1]-e.y)/e.ry)-1)<0.04).length;
+    cx=e.x;cy=e.y;
+   }
+   if(!e||used<50)continue;
+   const ratio=e.ry/e.rx;
+   if(ratio<0.25||ratio>1.25||e.rx<w*0.1||e.rx>w)continue;
+   const score=used*e.rx;
+   if(!best||score>best.score)best={x:e.x,y:e.y,rx:e.rx,ratio,score};
+  }
+ }
+ if(best){
+  let inner=null;
+  for(const band of bands){
+   const m=new Uint8Array(w*h);
+   for(let i=0;i<w*h;i++)if(S[i]>0.22&&V[i]>50&&band(H[i]))m[i]=1;
+   for(const p of blobs(close(m,w,h,5),w,h)){
+    let x0=w,x1=0,y0=h,y1=0;
+    for(const k of p){const x=k%w,y=(k/w)|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+    const rx=(x1-x0)/2,ry=(y1-y0)/2,cx=x0+rx,cy=y0+ry;
+    if(rx>best.rx*0.2&&rx<best.rx*0.75&&ry/rx>0.25&&ry/rx<1.3&&y0>3&&Math.hypot(cx-best.x,cy-best.y)<best.rx*0.2&&(!inner||p.length>inner.n))
+     inner={x:cx,y:cy,ratio:ry/rx,n:p.length};
+   }
+  }
+  if(inner){best.x=inner.x;best.y=inner.y;best.ratio=inner.ratio;}
+ }
+ return best;
+}
+// Stein = farget håndtak med mørkere/grå granittkant rundt
+function findStones(d,w,h,house,custom){
+ const {H,S,V}=hsvPlanes(d,w*h);
+ const R=house.rx*(0.145/1.83),sq=Math.max(0.65,house.ratio),area=Math.PI*R*R*sq;
+ const hd=(a,b)=>Math.min(Math.abs(a-b),360-Math.abs(a-b));
+ // Mulige håndtakfarger: rød, oransje, gul, grønn, blå og lilla
+ const bands=[
+  i=>(H[i]<15||H[i]>=290)&&S[i]>0.35,
+  i=>H[i]>=15&&H[i]<35&&S[i]>0.45,
+  i=>H[i]>=35&&H[i]<100&&S[i]>0.18,
+  i=>H[i]>=100&&H[i]<185&&S[i]>0.3,
+  i=>H[i]>=185&&H[i]<255&&S[i]>0.3,
+  i=>H[i]>=255&&H[i]<290&&S[i]>0.3
+ ];
+ const picked=c=>i=>hd(H[i],c.h)<18&&Math.abs(S[i]-c.s)<0.25;
+ const sources=bands.map((test,n)=>({key:n,test}));
+ for(const t of ["A","B"]) if(custom[t]) sources.push({key:t,test:picked(custom[t])});
+ const found=[];
+ for(const {key,test} of sources){
+  const m=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++)if(V[i]>60&&test(i))m[i]=1;
+  for(const p of blobs(m,w,h)){
+   if(p.length<area*0.08||p.length>area*1.3)continue;
+   let x=0,y=0,x0=w,x1=0,y0=h,y1=0;
+   for(const k of p){const a=k%w,b=(k/w)|0;x+=a;y+=b;x0=Math.min(x0,a);x1=Math.max(x1,a);y0=Math.min(y0,b);y1=Math.max(y1,b);}
+   x/=p.length;y/=p.length;
+   if(x1-x0>R*2.1||y1-y0>R*2.1)continue;
+   if(Math.hypot(x-house.x,(y-house.y)/house.ratio)>house.rx*3.2)continue;
+   let rim=0;
+   for(let a=0;a<32;a++){
+    // mørkeste punkt utover i denne retningen, sammenlignet med håndtaket/underlaget
+    let mn=255;
+    for(let f=0.55;f<=1.05;f+=0.1){
+     const xx=Math.round(x+Math.cos(a*Math.PI/16)*R*f),yy=Math.round(y+Math.sin(a*Math.PI/16)*R*f*sq);
+     if(xx>=0&&yy>=0&&xx<w&&yy<h)mn=Math.min(mn,V[yy*w+xx]);
+    }
+    let out=0;
+    for(const f of [1.5,1.8]){
+     const xx=Math.round(x+Math.cos(a*Math.PI/16)*R*f),yy=Math.round(y+Math.sin(a*Math.PI/16)*R*f*sq);
+     if(xx>=0&&yy>=0&&xx<w&&yy<h)out=Math.max(out,V[yy*w+xx]);
+    }
+    if(mn<out*0.78)rim++;
+   }
+   if(rim>=20)found.push({x,y,key,pixels:p,score:rim+Math.min(p.length/area,1)*8+(typeof key==="string"?20:0)});
+  }
+ }
+ found.sort((a,b)=>b.score-a.score);
+ const all=[];
+ for(const c of found)if(!all.some(q=>Math.hypot(q.x-c.x,(q.y-c.y)/sq)<R*1.6))all.push(c);
+
+ // Velg de to vanligste fargene som lag (valgte farger går foran)
+ const groups={};
+ for(const c of all)(groups[c.key]=groups[c.key]||[]).push(c);
+ const near=(key,team)=>custom[team]&&groups[key].some(c=>hd(H[c.pixels[0]],custom[team].h)<30);
+ const auto=Object.keys(groups).filter(k=>k!=="A"&&k!=="B"&&!near(k,"A")&&!near(k,"B"))
+  .sort((a,b)=>groups[b].length-groups[a].length);
+ const keyA=custom.A?"A":auto.shift(), keyB=custom.B?"B":auto.shift();
+ let pair=[keyA,keyB];
+ // Rød blir helst Lag 1
+ if(!custom.A&&!custom.B&&pair[1]==="0")pair=[pair[1],pair[0]];
+ const keep=[];keep.colors={};
+ ["A","B"].forEach((team,n)=>{
+  const g=groups[pair[n]]||[];
+  if(!g.length)return;
+  let r=0,gr=0,bl=0,num=0;
+  for(const c of g){c.team=team;keep.push(c);for(const k of c.pixels){r+=d[k*4];gr+=d[k*4+1];bl+=d[k*4+2];num++;}}
+  if(!custom[team])keep.colors[team]=[r,gr,bl].map(v=>Math.round(v/num));
+ });
+ return keep;
+}
+
+// Bildet i samme oppløsning som lerretet
+function pixels(){
+ const t=document.createElement("canvas");
+ t.width=cvn.width;t.height=cvn.height;
+ const c=t.getContext("2d");c.drawImage(image,0,0,cvn.width,cvn.height);
+ return c.getImageData(0,0,cvn.width,cvn.height).data;
+}
+function detectHouse(){
+ if(!loaded)return false;
+ const e=findHouse(pixels(),cvn.width,cvn.height);
+ if(!e)return false;
+ center={x:e.x,y:e.y};houseR=e.rx;ovalY=e.ratio;
+ $("ovalRatio").value=Math.round(ovalY*100);
+ $("ovalTxt").textContent=$("ovalRatio").value+" %";
+ setMode("select");draw();
+ return true;
+}
+function detectStones(){
+ if(!loaded)return;
+ if((!center||!houseR)&&!detectHouse())return say("Fant ikke boet. Åpne «Legg til steiner manuelt» og marker sentrum og sidekant.");
+ const found=findStones(pixels(),cvn.width,cvn.height,{x:center.x,y:center.y,rx:houseR,ratio:ovalY},{A:teamA.hsv,B:teamB.hsv});
+ const manual=stones.filter(s=>s.manual);
+ stones=manual.concat(found.map(c=>({x:c.x,y:c.y,team:c.team}))
+  .filter(c=>!manual.some(m=>Math.hypot(m.x-c.x,(m.y-c.y)/ovalY)<radius()*1.6)));
+ selected=-1;
+ // Bruk fargene som ble funnet på steinene
+ for(const [t,obj,dot] of [["A",teamA,"dotA"],["B",teamB,"dotB"]]){
+  const c=found.colors[t];if(!c)continue;
+  obj.hex=rgbToHex(...c);obj.threeHex=(c[0]<<16)|(c[1]<<8)|c[2];
+  $(dot).style.background=obj.hex;
+ }
+ updateTeamButtonLabels();
+ const nA=stones.filter(s=>s.team==="A").length;
+ say(stones.length?"Fant "+stones.length+" steiner ("+nA+" for Lag 1, "+(stones.length-nA)+" for Lag 2). Sjekk og rett opp ved behov.":"Fant ingen steiner. Pek ut fargen på et steinhåndtak og prøv igjen.");
+ draw();
+}
+
+// Overfører boet og steinene til 3D-banen av seg selv når noe er endret
+let lastSync="";
+function autoSync3D(){
+ if(gameMode!=="setup"||match||!loaded||!houseR||drag||!scene3d||trackedStone3d)return;
+ const key=JSON.stringify([center,houseR,ovalY,stones,teamA.threeHex,teamB.threeHex]);
+ if(key===lastSync)return;
+ lastSync=key;
+ sync3D();
+}
+
+function drawStone(s,i){
+ let r=radius(); ctx.save();
+ const col = s.team==="A" ? teamA.hex : teamB.hex;
+ ctx.beginPath(); ctx.ellipse(s.x, s.y, r, r*Math.max(0.65,ovalY), 0, 0, Math.PI*2);
+ ctx.fillStyle=col; ctx.fill();
+ ctx.strokeStyle="#ffffff"; ctx.lineWidth=Math.max(2/zoom, r*.14); ctx.stroke();
+ ctx.beginPath(); ctx.arc(s.x, s.y, r*.28, 0, Math.PI*2); ctx.fillStyle="#1e293b"; ctx.fill();
+ ctx.restore();
+ if(i===selected){
+  ctx.beginPath(); ctx.arc(s.x, s.y, r*1.45, 0, Math.PI*2); ctx.strokeStyle="#00e5ff"; ctx.lineWidth=3/zoom; ctx.stroke();
+ }
+}
+
+function drawLoupe(){
+ if(!loupePos || !loaded)return;
+ const cx=cvn.width/2, cy=cvn.height/2;
+ const sx = (loupePos.x - cx)*zoom + cx + panX;
+ const sy = (loupePos.y - cy)*zoom + cy + panY;
+
+ const loupeR = 85;
+ const lx = clamp(sx, loupeR + 15, cvn.width - loupeR - 15);
+ const ly = sy > loupeR * 2.4 ? sy - loupeR * 1.65 : sy + loupeR * 1.65;
+
+ ctx.save();
+ ctx.beginPath();
+ ctx.arc(lx, ly, loupeR, 0, Math.PI*2);
+ ctx.fillStyle="#0d151e";
+ ctx.fill();
+ ctx.clip();
+
+ const srcScaleX = image.width / cvn.width;
+ const srcScaleY = image.height / cvn.height;
+ const sampleSize = 55;
+ ctx.drawImage(
+  image,
+  (loupePos.x - sampleSize/2)*srcScaleX,
+  (loupePos.y - sampleSize/2)*srcScaleY,
+  sampleSize*srcScaleX,
+  sampleSize*srcScaleY,
+  lx - loupeR,
+  ly - loupeR,
+  loupeR * 2,
+  loupeR * 2
+ );
+
+ ctx.strokeStyle="#00e5ff";
+ ctx.lineWidth=2.5;
+ ctx.beginPath();
+ ctx.moveTo(lx - 18, ly); ctx.lineTo(lx + 18, ly);
+ ctx.moveTo(lx, ly - 18); ctx.lineTo(lx, ly + 18);
+ ctx.stroke();
+ ctx.restore();
+
+ ctx.beginPath();
+ ctx.arc(lx, ly, loupeR, 0, Math.PI*2);
+ ctx.strokeStyle="#38bdf8";
+ ctx.lineWidth=4;
+ ctx.stroke();
+}
+
+function draw(){
+ ctx.clearRect(0,0,cvn.width,cvn.height);
+ ctx.save();
+ const cx=cvn.width/2, cy=cvn.height/2;
+ ctx.translate(cx + panX, cy + panY);
+ ctx.scale(zoom, zoom);
+ ctx.translate(-cx, -cy);
+
+ if(loaded)ctx.drawImage(image,0,0,cvn.width,cvn.height);
+ if(center){
+  ctx.beginPath();ctx.arc(center.x,center.y,5/zoom,0,Math.PI*2);ctx.fillStyle="#00e5ff";ctx.fill();
+  if(houseR){
+   [1, 1.22/1.83, 0.61/1.83].forEach((ratio, idx)=>{
+    ctx.beginPath();
+    ctx.ellipse(center.x, center.y, houseR*ratio, houseR*ratio*ovalY, 0, 0, Math.PI*2);
+    ctx.strokeStyle=idx===0?"#00dfff":"rgba(0,223,255,0.55)";
+    ctx.lineWidth=(idx===0?3:1.5)/zoom;
+    ctx.stroke();
+   });
+  }
+ }
+ stones.forEach(drawStone);
+ ctx.restore();
+
+ drawLoupe();
+
+ $("count").textContent=stones.length+" steiner registrert";
+ $("chosen").textContent=selected>=0&&stones[selected]?"Valgt: "+(stones[selected].team==="A"?"Lag 1":"Lag 2"):"Ingen valgt";
+ autoSync3D();
+}
+
+// --- EKTE CURLING-PROPOSJONER I 3D (1 enhet = 1 meter) ---
+const SHEET_W = 4.75;
+const TEE_Z = 0.0;
+const BACKLINE_Z = -1.83;
+const FAR_HOG_Z = 6.40;
+const NEAR_HOG_Z = 28.35;
+const LAUNCH_Z = 34.75;
+const HACK_Z = 38.40;
+const SHEET_MIN_Z = -3.8;
+const SHEET_MAX_Z = 39.5;
+const STONE_R = 0.145;
+
+let scene3d=null,camera3d=null,renderer3d=null,stoneGroup3d=null;
+let active3d=[],dragThrow3d=null,preview3d=null,trackedStone3d=null,aimLine3d=null;
+// Kostemodus: "none" | "both" | "with" (med curl) | "anti" (mot curl)
+let sweepMode3d="none";
+let camLookTarget=null;
+
+function init3D(){
+ const canvas=$("view3d");
+ if(!window.THREE){$("status3d").textContent="3D-biblioteket kunne ikke lastes. Sjekk internett.";return}
+ if(renderer3d){resize3D();return}
+ try{
+  scene3d=new THREE.Scene();
+  scene3d.background=new THREE.Color(0xb9d5e5);
+  scene3d.fog=new THREE.Fog(0xb9d5e5, 30, 75);
+
+  camera3d=new THREE.PerspectiveCamera(42, 1, 0.1, 150);
+  camLookTarget=new THREE.Vector3(0, 0.05, LAUNCH_Z - 4);
+  camera3d.position.set(0, 3.7, LAUNCH_Z + 4.6);
+  camera3d.lookAt(camLookTarget);
+
+  renderer3d=new THREE.WebGLRenderer({canvas, antialias:true});
+  renderer3d.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  renderer3d.shadowMap.enabled=true;
+
+  scene3d.add(new THREE.HemisphereLight(0xffffff, 0x647b8b, 1.9));
+  const light=new THREE.DirectionalLight(0xffffff, 1.8);
+  light.position.set(-6, 18, 12);
+  light.castShadow=true;
+  scene3d.add(light);
+
+  stoneGroup3d=new THREE.Group();
+  scene3d.add(stoneGroup3d);
+
+  const aimGeo=new THREE.BufferGeometry().setFromPoints([
+   new THREE.Vector3(0, 0.03, LAUNCH_Z),
+   new THREE.Vector3(0, 0.03, LAUNCH_Z - 3)
+  ]);
+  aimLine3d=new THREE.Line(aimGeo, new THREE.LineBasicMaterial({color:0x0284c7}));
+  aimLine3d.visible=false;
+  scene3d.add(aimLine3d);
+
+  makeSheet3D();
+  resize3D();
+  spawnPreview3D();
+  animate3D();
+
+  canvas.addEventListener("pointerdown", e=>{
+   if(!scene3d)return;
+   if(trackedStone3d||botTurn()||netWait()||(match&&match.over))return;
+   e.preventDefault();
+   // kind avgjøres av første bevegelse: oppover/nedover = sikte, sidelengs = curl
+   dragThrow3d={x:e.clientX, y:e.clientY, curX:e.clientX, curY:e.clientY, kind:null, curl:Number($("curl").value)};
+   try{canvas.setPointerCapture(e.pointerId);}catch(err){}
+   if(!preview3d) spawnPreview3D();
+  });
+
+  canvas.addEventListener("pointermove", e=>{
+   if(!dragThrow3d)return;
+   e.preventDefault();
+   dragThrow3d.curX=e.clientX;
+   dragThrow3d.curY=e.clientY;
+   const d=dragThrow3d, dx=d.curX-d.x, dy=d.curY-d.y;
+   if(!d.kind){
+    if(Math.hypot(dx,dy)<12)return;
+    d.kind=Math.abs(dx)>Math.abs(dy)?"curl":"aim";
+    if(d.kind==="aim")$("throw3dBtn").disabled=true;
+   }
+   if(d.kind==="aim")return updateAim3D();
+   // Hele skalaen (-100 til +100) tilsvarer 70 % av skjermbredden
+   let c=clamp(Math.round(d.curl + dx/(canvas.clientWidth*0.35)*100),-100,100);
+   if(Math.abs(c)<8)c=0;
+   $("curl").value=c;$("curl").oninput();
+  });
+
+  const endThrow3D = () => {
+   if(!dragThrow3d)return;
+   const dy=dragThrow3d.curY-dragThrow3d.y, kind=dragThrow3d.kind;
+   dragThrow3d=null;
+   if(kind!=="aim")return;
+   if(dy>-15){hideAim();$("status3d").textContent="Dra oppover for å velge fart og retning.";return;}
+   readyForSpin();
+  };
+
+  canvas.addEventListener("pointerup", endThrow3D);
+  canvas.addEventListener("pointercancel", ()=>{if(dragThrow3d&&dragThrow3d.kind==="aim")hideAim();dragThrow3d=null;});
+
+  $("status3d").textContent="3D-banen er klar! Dra oppover på isen for å velge fart og retning.";
+ }catch(err){
+  console.error(err);
+  $("status3d").textContent="Kunne ikke starte 3D-visningen.";
+ }
+}
+
+function updateAim3D(){
+ if(!dragThrow3d)return;
+ const dx=dragThrow3d.curX-dragThrow3d.x, dy=dragThrow3d.curY-dragThrow3d.y;
+ $("speed").value=(clamp(-dy/160,0.15,1)*100).toFixed(1);
+ const deg=clamp(Math.atan2(dx*0.45,Math.max(20,-dy))*180/Math.PI,-10,10);
+ $("angle").value=deg.toFixed(2);
+ showAim();
+}
+
+// Viser siktelinje og fargemåler for valgt fart og retning
+function showAim(){
+ const power=Number($("speed").value)/100;
+ const ang=Number($("angle").value)*Math.PI/180;
+ $("speedtxt").textContent=Math.round(power*100)+" %";
+ $("angleTxt").textContent=Number($("angle").value).toFixed(1)+"°";
+ const hue=Math.round((1-power)*120);
+ $("gauge").hidden=false;$("gaugeTxt").hidden=false;
+ $("gaugeCover").style.height=(100-power*100)+"%";
+ $("gaugeTxt").textContent=Math.round(power*100)+" %";
+ $("gaugeTxt").style.background="hsl("+hue+",85%,55%)";
+ if(!aimLine3d)return;
+ const spin=Number($("curl").value)/100;
+ const level=gameMode==="setup"?1:aimStars;
+ const shot=predictShot(releaseSpeed(power), ang, spin, level===3);
+ const path=shot.stones[0].path;
+ const others=level===1?shot.stones.filter((q,n)=>n>0&&q.path.length>1):level===2&&shot.first?[shot.first]:[];
+ aimHits=[shot.stones[0],...others];
+ if(level<3)showGhosts(others, shot.stones[0]);else if(aimGhosts)aimGhosts.visible=false;
+ aimPath=path;
+ aimLine3d.geometry.setFromPoints(path);
+ aimLine3d.frustumCulled=false;
+ aimLine3d.material.color.setHSL(hue/360,0.9,0.45);
+ aimLine3d.visible=true;
+}
+
+function hideAim(){
+ if(aimLine3d)aimLine3d.visible=false;
+ if(aimGhosts)aimGhosts.visible=false;
+ $("gauge").hidden=true;$("gaugeTxt").hidden=true;$("throw3dBtn").disabled=true;
+}
+
+function readyForSpin(){
+ if(trackedStone3d)return;
+ showAim();
+ $("throw3dBtn").disabled=false;
+ $("status3d").textContent="Fart og retning er satt. Sveip sidelengs for curl og trykk «Kast steinen».";
+}
+
+function spawnPreview3D(){
+ if(!scene3d)return;
+ if(preview3d){scene3d.remove(preview3d);preview3d=null;}
+ const hex = throwTeam==="A" ? teamA.threeHex : teamB.threeHex;
+ preview3d=createStoneMesh3D(hex, 0, LAUNCH_Z);
+ if(chaos())decorate(preview3d,pickKind);
+ scene3d.add(preview3d);
+}
+
+function resize3D(){
+ if(!renderer3d)return;
+ const c=$("view3d"), w=Math.max(280,c.clientWidth), h=Math.max(120,c.clientHeight);
+ renderer3d.setSize(w,h,false);
+ camera3d.aspect=w/h;
+ camera3d.updateProjectionMatrix();
+}
+
+let topBlend=0, camTime=0; // 0 = følger steinen, 1 = rett over boet
+function updateCamera3D(){
+ if(!camera3d)return;
+ const now=performance.now();
+ const dt=camTime?Math.min((now-camTime)/1000,0.05):0;
+ camTime=now;
+ const isMoving=!!trackedStone3d; // til alle steiner har stoppet
+ $("sweepBox").style.display=isMoving&&!botTurn()&&!netWait()&&!$("gameUI").hidden?"flex":"none";
+ if(!isMoving && sweepMode3d!=="none"){
+  sweepMode3d="none";
+  document.querySelectorAll("#sweepBox button").forEach(b=>b.classList.remove("success"));
+ }
+ const desiredPos=new THREE.Vector3();
+ const desiredLook=new THREE.Vector3();
+
+ if(isMoving){
+  // Følg litt høyere over steinen
+  desiredPos.set(trackedStone3d.x*0.65, 3.6, trackedStone3d.z+4.4);
+  desiredLook.set(trackedStone3d.x*0.85, 0.05, trackedStone3d.z-4.6);
+  // Etter rød hogline: gli gradvis over boet i løpet av 1 sekund
+  if(trackedStone3d.z<=FAR_HOG_Z) topBlend=Math.min(1,topBlend+dt/1);
+  const t=topBlend*topBlend*(3-2*topBlend); // myk start og slutt
+  const midZ=(FAR_HOG_Z+BACKLINE_Z)/2;
+  const tanV=Math.tan(camera3d.fov*Math.PI/360);
+  const topH=Math.max(((FAR_HOG_Z-BACKLINE_Z)/2+0.5)/tanV, (SHEET_W/2+0.2)/(tanV*camera3d.aspect));
+  desiredPos.lerp(new THREE.Vector3(0,topH,midZ+0.05),t);
+  desiredLook.lerp(new THREE.Vector3(0,0,midZ),t);
+ }else{
+  topBlend=0;
+  // Låst startposisjon bak utslippssteinen
+  desiredPos.set(0, 3.7, LAUNCH_Z + 4.6);
+  desiredLook.set(0, 0.05, LAUNCH_Z - 4);
+ }
+
+ // Like myk bevegelse uansett skjermens bildefrekvens
+ camera3d.position.lerp(desiredPos, 1-Math.exp(-(4.5+5*topBlend)*dt));
+ camLookTarget.lerp(desiredLook, 1-Math.exp(-(5.5+5*topBlend)*dt));
+ camera3d.lookAt(camLookTarget);
+}
+
+// --- SPESIALMODUS: felt på isen, spesialsteiner og gullstjerne ---
+const GATE_W=0.9; // bredden på en port i meter
+const ZONES={
+ turbo:{icon:"⚡",name:"Turbo",color:0x22c55e,text:"mer fart"},
+ brake:{icon:"🐌",name:"Sirup",color:0x0ea5e9,text:"bremser"},
+ mirror:{icon:"🔄",name:"Speil",color:0xec4899,text:"snur curlen"},
+ portal:{icon:"🌀",name:"Portal",color:0x8b5cf6,text:"flytter deg nærmere boet"}
+};
+const KINDS={
+ normal:{icon:"🥌",name:"Vanlig"},
+ bomb:{icon:"💣",name:"Bombe",tip:"Sprenger bort alt i nærheten når den stopper"},
+ heavy:{icon:"🏋️",name:"Tung",tip:"Tre ganger så tung, brøyter seg gjennom"},
+ ghost:{icon:"👻",name:"Spøkelse",tip:"Går gjennom steiner foran boet"}
+};
+let pickKind="normal", usedKinds={A:new Set(),B:new Set()}, effectCount=0;
+const chaos=()=>gameMode==="chaos"||gameMode==="chaosbot";
+const botMode=()=>gameMode==="bot"||gameMode==="chaosbot";
+
+function textSprite(text,size){
+ const c=document.createElement("canvas");c.width=256;c.height=96;
+ const g=c.getContext("2d");g.font="bold 46px sans-serif";g.textAlign="center";g.textBaseline="middle";
+ g.lineWidth=7;g.strokeStyle="#0d151e";g.strokeText(text,128,48);g.fillStyle="#fff";g.fillText(text,128,48);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));
+ sp.scale.set(size,size*96/256,1);return sp;
+}
+function addFlat(geo,color,x,y,z,opacity=1){
+ const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color,transparent:opacity<1,opacity,side:THREE.DoubleSide}));
+ m.rotation.x=-Math.PI/2;m.position.set(x,y,z);scene3d.add(m);specialZoneMeshes.push(m);return m;
+}
+function clearSpecialEffects(){
+ specialZoneMeshes.forEach(m=>scene3d?.remove(m));specialZoneMeshes=[];specialZones=[];
+}
+// Ny omgang: spesialsteinene blir tilgjengelige igjen
+function setupSpecialEffects(){
+ usedKinds={A:new Set(),B:new Set()};pickKind="normal";updateKindRow();
+ placeGates();
+}
+// En port: to stolper, en overligger og et navneskilt
+function buildGate(x,z,color,text){
+ const add=(geo,px,py,pz)=>{
+  const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:0.45}));
+  m.position.set(px,py,pz);scene3d.add(m);specialZoneMeshes.push(m);
+ };
+ [-1,1].forEach(k=>add(new THREE.CylinderGeometry(0.045,0.045,0.6,16),x+k*GATE_W/2,0.3,z));
+ add(new THREE.BoxGeometry(GATE_W+0.09,0.08,0.08),x,0.62,z);
+ addFlat(new THREE.PlaneGeometry(GATE_W,0.1),color,x,0.012,z,0.5);
+ const label=textSprite(text,1.35);label.position.set(x,0.95,z);
+ scene3d.add(label);specialZoneMeshes.push(label);
+}
+// Effekter på hver andre stein for hvert lag (lagets 2., 4., 6. og 8. stein): én eller to porter
+const gateTurn=n=>Math.floor(n/2)%2===1;
+function placeGates(force){
+ clearSpecialEffects();
+ if(!chaos()||!scene3d)return;
+ if(!force&&!(match&&gateTurn(match.thrown))){
+  $("effectStatus").textContent="Ingen porter på denne steinen.";return;
+ }
+ const rnd=(a,b)=>a+Math.random()*(b-a);
+ const types=Object.keys(ZONES).sort(()=>Math.random()-0.5).slice(0,Math.random()<0.5?1:2);
+ types.forEach((type,i)=>{
+  // To porter får hver sin del av banen
+  const z=type==="portal"?rnd(9,11.5):i?rnd(3,5):rnd(6.8,8.5);
+  const gate={type,x:rnd(-0.55,0.55),z}, t=ZONES[type];
+  if(type==="portal"){
+   gate.to={x:rnd(-0.8,0.8),z:2.4};
+   addFlat(new THREE.RingGeometry(0.28,0.36,40),t.color,gate.to.x,0.014,gate.to.z);
+  }
+  specialZones.push(gate);buildGate(gate.x,gate.z,t.color,t.icon+" "+t.name);
+ });
+ $("effectStatus").textContent="Porter nå: "+specialZones.map(q=>ZONES[q.type].icon+" "+ZONES[q.type].name+" ("+ZONES[q.type].text+")").join(" · ");
+ beep(600,900,0.15);
+}
+
+let audio=null;
+function beep(from,to,dur){
+ try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==="suspended")audio.resume();
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+  o.type="square";o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(to,t+dur);
+  g.gain.setValueAtTime(0.08,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+dur);
+ }catch(err){}
+}
+let bannerTimer=0;
+function celebrate(text,x,z,color,from,to){
+ effectCount++;
+ const b=$("banner");b.textContent=text;b.style.opacity=1;
+ clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>{b.style.opacity=0},1300);
+ beep(from,to,0.3);
+ if(!scene3d)return;
+ const ring=new THREE.Mesh(new THREE.RingGeometry(0.2,0.3,40),new THREE.MeshBasicMaterial({color,transparent:true,side:THREE.DoubleSide}));
+ ring.rotation.x=-Math.PI/2;ring.position.set(x,0.05,z);scene3d.add(ring);
+ const start=performance.now();
+ (function grow(){
+  const t=(performance.now()-start)/600;
+  if(t>=1){scene3d.remove(ring);ring.geometry.dispose();ring.material.dispose();return}
+  ring.scale.setScalar(1+t*4);ring.material.opacity=1-t;requestAnimationFrame(grow);
+ })();
+}
+
+// Brukes både i spillet (live=true) og i siktet, så de alltid er enige
+function applyZones(s,fromZ,live){
+ if(!chaos()||s.out)return;
+ for(const q of specialZones){
+  const crossed=(fromZ-q.z)*(s.z-q.z)<=0&&fromZ!==s.z;
+  if(!crossed||Math.abs(s.x-q.x)>GATE_W/2||s.used?.has(q))continue;
+  (s.used=s.used||new Set()).add(q);
+  const y=q.z;
+  if(q.type==="turbo"){s.vx*=1.18;s.vz*=1.18}
+  else if(q.type==="brake"){s.vx*=0.8;s.vz*=0.8}
+  else if(q.type==="mirror"){s.w=-s.w}
+  else{s.x=q.to.x+(s.x-q.x);s.z=q.to.z}
+  if(live){const t=ZONES[q.type];celebrate(t.icon+" "+t.name.toUpperCase()+"!",s.x,q.type==="portal"?s.z:y,t.color,q.type==="brake"?500:400,q.type==="brake"?120:1200)}
+ }
+}
+const ghostly=q=>q.kind==="ghost"&&q.z>TEE_Z+1.9;
+function explode(bomb,list,live){
+ bomb.out=true;bomb.outReason="sprengt";
+ list.forEach(q=>{
+  if(q===bomb||q.out)return;
+  const dx=q.x-bomb.x,dz=q.z-bomb.z,d=Math.hypot(dx,dz)||0.001;
+  if(d>1.1)return;
+  const v=0.85*(1-d/1.6);q.vx+=dx/d*v;q.vz+=dz/d*v;q.mustClearHog=false;
+ });
+ if(live)celebrate("💥 BOOM!",bomb.x,bomb.z,0xf97316,200,40);
+}
+function decorate(mesh,kind){
+ if(!kind||kind==="normal")return;
+ const icon=textSprite(KINDS[kind].icon,0.8);icon.position.set(0,0.42,0);mesh.add(icon);
+}
+function updateKindRow(){
+ const row=$("kindRow");row.hidden=!chaos();
+ if(usedKinds[throwTeam].has(pickKind))pickKind="normal";
+ row.querySelectorAll("button").forEach(b=>{
+  b.disabled=usedKinds[throwTeam].has(b.dataset.kind)||botTurn();
+  b.classList.toggle("active",b.dataset.kind===pickKind);
+ });
+}
+
+function makeSheet3D(){
+ if(!scene3d)return;
+ const old=scene3d.getObjectByName("sheet3d");if(old)scene3d.remove(old);
+ const g=new THREE.Group();g.name="sheet3d";
+
+ const totalLen = SHEET_MAX_Z - SHEET_MIN_Z;
+ const centerZ = (SHEET_MAX_Z + SHEET_MIN_Z) / 2;
+
+ const ice=new THREE.Mesh(
+  new THREE.BoxGeometry(SHEET_W, 0.16, totalLen),
+  new THREE.MeshStandardMaterial({color:0xeaf6fb, roughness:0.22, metalness:0.02})
+ );
+ ice.position.set(0, -0.08, centerZ);
+ ice.receiveShadow=true;
+ g.add(ice);
+
+ const edgeMat=new THREE.MeshStandardMaterial({color:0x5c7687, roughness:0.7});
+ [-SHEET_W/2 - 0.08, SHEET_W/2 + 0.08].forEach(x=>{
+  const rail=new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, totalLen), edgeMat);
+  rail.position.set(x, 0.02, centerZ);
+  g.add(rail);
+ });
+
+ function addLine(x, z, w, l, color, y=0.003){
+  const m=new THREE.Mesh(
+   new THREE.PlaneGeometry(w, l),
+   new THREE.MeshBasicMaterial({color})
+  );
+  m.rotation.x=-Math.PI/2;
+  m.position.set(x, y, z);
+  g.add(m);
+ }
+
+ addLine(0, centerZ, 0.02, totalLen, 0x7aa3ba, 0.002);
+
+ const rings=[
+  {r:1.83, col:0x1d63b8},
+  {r:1.22, col:0xffffff},
+  {r:0.61, col:0xc62828},
+  {r:0.15, col:0xffffff}
+ ];
+ rings.forEach((ring, idx)=>{
+  const mesh=new THREE.Mesh(
+   new THREE.CircleGeometry(ring.r, 64),
+   new THREE.MeshBasicMaterial({color:ring.col})
+  );
+  mesh.rotation.x=-Math.PI/2;
+  mesh.position.set(0, 0.002 + idx*0.0005, TEE_Z);
+  g.add(mesh);
+ });
+
+ addLine(0, TEE_Z, SHEET_W, 0.025, 0x2b4c63, 0.005);
+ addLine(0, BACKLINE_Z, SHEET_W, 0.03, 0x2b4c63, 0.005);
+ addLine(0, FAR_HOG_Z, SHEET_W, 0.10, 0xc62828, 0.005);
+ addLine(0, NEAR_HOG_Z, SHEET_W, 0.10, 0xc62828, 0.005);
+ addLine(0, LAUNCH_Z, SHEET_W, 0.025, 0x2b4c63, 0.005);
+
+ [-0.25, 0.25].forEach(x=>{
+  const hack=new THREE.Mesh(
+   new THREE.BoxGeometry(0.16, 0.14, 0.30),
+   new THREE.MeshStandardMaterial({color:0x263238, roughness:0.7})
+  );
+  hack.position.set(x, 0.07, HACK_Z);
+  g.add(hack);
+ });
+
+ scene3d.add(g);
+}
+
+// Geometri og granittmaterialer lages én gang og deles av alle steinene
+let stoneParts=null;
+function graniteTexture(base){
+ const c=document.createElement("canvas");c.width=512;c.height=128;
+ const g=c.getContext("2d");g.fillStyle=base;g.fillRect(0,0,512,128);
+ const specks=["#4d555b","#c3c9cc","#6f777d","#2f353a","#a7aeb2","#8d7f78"];
+ for(let i=0;i<9000;i++){
+  g.fillStyle=specks[(Math.random()*specks.length)|0];
+  g.globalAlpha=0.35+Math.random()*0.55;
+  const r=0.5+Math.random()*1.5;
+  g.fillRect(Math.random()*512,Math.random()*128,r,r);
+ }
+ const t=new THREE.CanvasTexture(c);
+ t.colorSpace=THREE.SRGBColorSpace;t.wrapS=THREE.RepeatWrapping;t.anisotropy=4;
+ return t;
+}
+function getStoneParts(){
+ if(stoneParts)return stoneParts;
+ const R=STONE_R;
+ // Profil (radius, høyde) som dreies rundt: avrundet bunn og topp, forsenkning på toppen
+ const lathe=pts=>new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(r,y)),64);
+ const granite=(base,rough)=>new THREE.MeshStandardMaterial({map:graniteTexture(base),roughness:rough,metalness:0.08});
+ // Håndtak: rundt rør i myk bue fra lokket, med avrundet ende (z negativ = framover)
+ const bend=new THREE.CatmullRomCurve3([
+  [0,0.142,0.052],[0,0.166,0.043],[0,0.180,0.018],[0,0.182,-0.015],[0,0.180,-0.048]
+ ].map(v=>new THREE.Vector3(...v)));
+ const handle=new THREE.TubeGeometry(bend,40,0.0135,20,false);
+ stoneParts={
+  lower:lathe([[0,0.008],[0.064,0.008],[0.074,0.001],[0.098,0.003],[0.120,0.012],[0.136,0.027],[0.143,0.042],[R,0.052]]),
+  band:lathe([[R,0.052],[R+0.001,0.066],[R,0.080]]),
+  upper:lathe([[R,0.080],[0.142,0.092],[0.135,0.106],[0.124,0.117],[0.110,0.125],[0.095,0.128],[0,0.128]]),
+  cap:lathe([[0,0.126],[0.108,0.126],[0.111,0.131],[0.108,0.137],[0.095,0.142],[0.050,0.147],[0,0.148]]),
+  handle,
+  tip:new THREE.SphereGeometry(0.0135,20,14),
+  foot:lathe([[0.027,0.143],[0.020,0.149],[0.015,0.157],[0.012,0.162]]),
+  ring:new THREE.TorusGeometry(0.096,0.0018,8,64).rotateX(Math.PI/2),
+  white:new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.4}),
+  polished:granite("#55595d",0.16),
+  stripe:granite("#96999b",0.28),
+  handles:{}
+ };
+ return stoneParts;
+}
+
+function createStoneMesh3D(threeColorHex, x, z){
+ const P=getStoneParts(), group=new THREE.Group();
+ const paint=P.handles[threeColorHex]||(P.handles[threeColorHex]=
+  new THREE.MeshStandardMaterial({color:threeColorHex, roughness:0.22, metalness:0.05}));
+ const add=(geo,mat)=>{const m=new THREE.Mesh(geo,mat);m.castShadow=true;m.receiveShadow=true;group.add(m);return m};
+ add(P.lower,P.polished);
+ add(P.band,P.stripe);
+ add(P.upper,P.polished);
+ add(P.cap,paint);
+ add(P.ring,P.white).position.y=0.1422;
+ add(P.handle,paint);
+ add(P.tip,paint).position.set(0,0.180,-0.048);
+ add(P.foot,paint).position.z=0.048;
+ group.position.set(x, 0, z);
+ return group;
+}
+
+function buildStone3D(teamId, x, z){
+ const hex = teamId==="A" ? teamA.threeHex : teamB.threeHex;
+ const group=createStoneMesh3D(hex, x, z);
+ stoneGroup3d.add(group);
+ return group;
+}
+
+function sync3D(){
+ if(match)stopMatch();
+ hideAim();
+ if(!scene3d||!stoneGroup3d)return;
+ while(stoneGroup3d.children.length)stoneGroup3d.remove(stoneGroup3d.children[0]);
+ active3d=[];
+ trackedStone3d=null;
+
+ const metersPerPx = houseR ? (1.83 / houseR) : (1.83 / (cvn.width * 0.25));
+ const ox = center ? center.x : cvn.width / 2;
+ const oy = center ? center.y : cvn.height / 2;
+
+ stones.forEach(s=>{
+  const x = clamp((s.x - ox) * metersPerPx, -SHEET_W/2 + STONE_R, SHEET_W/2 - STONE_R);
+  const z = TEE_Z + ((s.y - oy) / ovalY) * metersPerPx;
+  const mesh=buildStone3D(s.team, x, z);
+  active3d.push({mesh, team:s.team, x, z, vx:0, vz:0, w:0, out:false});
+ });
+
+ spawnPreview3D();
+ $("status3d").textContent="3D-banen er synkronisert ("+stones.length+" steiner i boet). Dra oppover på isen for å kaste!";
+}
+
+function launch3DWithParams(power, dir){
+ const speed = releaseSpeed(power);
+
+ if(trackedStone3d)return;
+ hideAim();
+ shotRemoved=[];
+ if(match&&match.over)return;
+ if(match){
+  match.team=throwTeam;
+  match.snapshot=active3d.map(q=>({stone:q, team:q.team, x:q.x, z:q.z}));
+ }
+ if(preview3d){scene3d.remove(preview3d);preview3d=null;}
+ const mesh=buildStone3D(throwTeam, 0, LAUNCH_Z);
+ const spinVal = Number($("curl").value) / 100;
+ const stone={mesh, team:throwTeam, x:0, z:LAUNCH_Z, vx:dir.x*speed, vz:dir.z*speed, w:spinVal*1.2, out:false, mustClearHog:true};
+ if(spinVal===0) stone.wild={t:0, bias:(Math.random()-0.5)*1.6, amp:1+Math.random()*1.5,
+  freq:0.25+Math.random()*0.45, phase:Math.random()*Math.PI*2};
+ if(chaos()&&pickKind!=="normal"){
+  stone.kind=pickKind;usedKinds[throwTeam].add(pickKind);decorate(mesh,pickKind);pickKind="normal";
+ }
+ if(chaos())beep(250,500,0.12);
+ updateKindRow();
+ active3d.push(stone);
+ trackedStone3d=stone;
+ $("status3d").textContent="Steinen glir ("+Math.round(power*100)+" % kraft)"+(spinVal===0?" uten rotasjon – den er ukontrollert!":" – bruk kosteknappene underveis!");
+}
+
+// --- FYSIKK: IS OG STEIN ---
+const ICE_K = 0.008 * 9.81;     // friksjon µ = 0.008 / √fart (høyere når steinen går sakte)
+const CURL_K = 0.0100;          // sideveis kraft fra isen (styrer hvor mye steinen curler)
+const STOP_V = 0.03;
+const MAX_SPEED = 6.0;  // utslippsfart i m/s ved 100 %
+const SPIN_SHOW = 4;    // steinen vises med 4x rotasjon (påvirker ikke curl eller treff)
+const TIME_SCALE = 14.07 / 13.5; // spilltempo: draw til knappen tar 13,5 s fra hog til hog (endrer ikke banen)
+const RESTITUTION = 0.92;       // høyere støtelastisitet: ved rett treff overføres nesten all farten til den andre steinen
+const STONE_FRICTION = 0.10;    // moderat sidefriksjon ved kontakt; normalimpulsen styrer hovedsakelig farten
+// friction = isfriksjon, curl = sving, i forhold til ukostet is
+const SWEEP = {
+ none:{friction:1.00, curl:1.00},
+ both:{friction:0.92, curl:0.75},
+ anti:{friction:0.95, curl:0.50},
+ with:{friction:0.95, curl:1.35}
+};
+
+// Utslippsfart: opp til 75 % styrer slideren lengden jevnt (draw), over det er det utslag
+function releaseSpeed(power){
+ const drawSpeed = dist => Math.pow(2.5 * ICE_K * dist, 0.4);
+ if(power <= 0.75) return drawSpeed(20 + (power - 0.15) / 0.60 * 18);
+ return drawSpeed(38) + (power - 0.75) / 0.25 * (MAX_SPEED - drawSpeed(38));
+}
+
+// Flytter én stein et lite tidssteg. w = rotasjon i rad/s (positiv = med klokka = curl mot høyre)
+function stepStone(s, h, mode){
+ const v=Math.hypot(s.vx, s.vz);
+ if(v < STOP_V){ s.vx=0; s.vz=0; s.w=0; return false; }
+ const sw=SWEEP[mode];
+ const nv=Math.max(0, v - sw.friction * ICE_K / Math.sqrt(Math.max(v,0.06)) * h);
+ // Curl avhenger mest av retningen på rotasjonen, lite av hvor fort steinen roterer
+ let rot=Math.sign(s.w) * Math.sqrt(Math.min(Math.abs(s.w),1.4) / 0.72);
+ // Ekstra curl over 60 på skalaen, og på harde steiner (ellers rekker de knapt å svinge)
+ rot *= 1 + 0.5 * clamp((Math.abs(s.w)-0.72)/0.48, 0, 1);
+ rot *= 1 + 2.8 * clamp((v-2.2)/2, 0, 1);
+ // Uten rotasjon «mister steinen handtaket» og vandrer tilfeldig
+ if(s.wild){
+  const q=s.wild; q.t+=h;
+  rot += q.bias + q.amp*Math.sin(q.t*q.freq+q.phase);
+ }
+ const turn=rot * sw.curl * CURL_K / (v + 0.25) / v * h;
+ const c=Math.cos(turn), sn=Math.sin(turn);
+ const vx=(s.vx*c - s.vz*sn) * nv/v, vz=(s.vx*sn + s.vz*c) * nv/v;
+ s.x += (s.vx+vx)/2 * h;
+ s.z += (s.vz+vz)/2 * h;
+ s.vx=vx; s.vz=vz;
+ s.w *= Math.exp(-h/40);
+ return true;
+}
+
+function collide(a,b){
+ const dx=b.x-a.x;
+ const dz=b.z-a.z;
+ const d=Math.hypot(dx,dz) || 0.0001;
+ const minDist=STONE_R*2;
+ if(d>=minDist||ghostly(a)||ghostly(b))return;
+ const ma=a.kind==="heavy"?3:1, mb=b.kind==="heavy"?3:1, inv=1/ma+1/mb;
+
+ // Skill steinene fysisk fra hverandre, slik at de ikke blir hengende i hverandre.
+ const nx=dx/d, nz=dz/d;
+ const tx=-nz, tz=nx;
+ const overlap=minDist-d;
+ const correction=overlap*0.51;
+ a.x-=nx*correction;
+ a.z-=nz*correction;
+ b.x+=nx*correction;
+ b.z+=nz*correction;
+
+ // Normalimpuls: steinen som blir truffet får fart og kan fortsette å gli.
+ const rvx=b.vx-a.vx;
+ const rvz=b.vz-a.vz;
+ const normalVelocity=rvx*nx+rvz*nz;
+ if(normalVelocity>=0)return;
+
+ a.mustClearHog=false;
+ b.mustClearHog=false;
+ a.wild=null;
+ b.wild=null;
+
+ const impulse=-(1+RESTITUTION)*normalVelocity/inv;
+ a.vx-=impulse*nx/ma;
+ a.vz-=impulse*nz/ma;
+ b.vx+=impulse*nx/mb;
+ b.vz+=impulse*nz/mb;
+
+ // Friksjon langs kontaktflaten gir et moderat spinn-/vinkeltrekk.
+ const tangentVelocity=
+  (b.vx-a.vx)*tx+
+  (b.vz-a.vz)*tz-
+  (a.w+b.w)*STONE_R;
+ const tangentImpulse=clamp(
+  -tangentVelocity/(3*inv),
+  -STONE_FRICTION*impulse,
+  STONE_FRICTION*impulse
+ );
+ a.vx-=tangentImpulse*tx/ma;
+ a.vz-=tangentImpulse*tz/ma;
+ b.vx+=tangentImpulse*tx/mb;
+ b.vz+=tangentImpulse*tz/mb;
+ a.w-=tangentImpulse*2/STONE_R/ma;
+ b.w-=tangentImpulse*2/STONE_R/mb;
+}
+// Spiller gjennom hele kastet på kopier av steinene (uten kosting), så siktet kan vise treff
+function predictShot(v, ang, spin, alone){
+ const sim=[{team:throwTeam, x:0, z:LAUNCH_Z, vx:Math.sin(ang)*v, vz:-Math.cos(ang)*v, w:spin*1.2, mustClearHog:true, kind:chaos()?pickKind:"normal"}]
+  .concat((alone?[]:active3d).map(q=>({team:q.team, x:q.x, z:q.z, vx:0, vz:0, w:0, kind:q.kind, used:new Set(q.used)})));
+ sim.forEach(q=>q.path=[new THREE.Vector3(q.x,0.04,q.z)]);
+ let first=null;
+ const h=1/120, point=q=>q.path.push(new THREE.Vector3(q.x,0.04,q.z));
+ for(let n=1;n<120*60;n++){
+  let moving=false;
+  sim.forEach(q=>{
+   if(q.out)return;
+   const fromX=q.x, fromZ=q.z;
+   if(!stepStone(q,h,"none")){
+    if(q.kind==="bomb"&&q.z<FAR_HOG_Z){point(q);explode(q,sim,false);moving=true}
+    return;
+   }
+   moving=true;
+   if(!alone)applyZones(q,fromZ,false);
+   if(Math.hypot(q.x-fromX,q.z-fromZ)>0.5){q.path.push(new THREE.Vector3(q.x,0.04,q.z))}
+   if(Math.abs(q.x)>=SHEET_W/2-STONE_R||q.z+STONE_R<BACKLINE_Z){q.out=true;q.vx=q.vz=0;point(q)}
+   else if(n%12===0)point(q);
+  });
+  if(!moving)break;
+  for(let i=0;i<sim.length;i++)for(let j=i+1;j<sim.length;j++){
+   const a=sim[i], b=sim[j];
+   if(a.out||b.out||(!a.vx&&!a.vz&&!b.vx&&!b.vz))continue;
+   if(Math.hypot(b.x-a.x,b.z-a.z)<STONE_R*2){if(!i&&!first&&!ghostly(a)&&!ghostly(b))first=b;point(a);point(b);collide(a,b)}
+  }
+ }
+ sim.forEach(q=>{
+  const last=q.path[q.path.length-1];
+  if(Math.hypot(last.x-q.x,last.z-q.z)>0.01)point(q);
+ });
+ const d=sim[0];
+ if(d.mustClearHog&&d.z+STONE_R>FAR_HOG_Z)d.out=true;
+ return {stones:sim, first};
+}
+
+// Ringer i 3D der steinene havner, og strek for steiner som blir truffet
+let aimGhosts=null, aimHits=[], aimStars=1; // 1 = fullt sikte, 2 = egen + første treff, 3 = enkelt
+function showGhosts(others, delivered){
+ if(!scene3d)return;
+ if(!aimGhosts){aimGhosts=new THREE.Group();scene3d.add(aimGhosts)}
+ aimGhosts.children.slice().forEach(c=>{aimGhosts.remove(c);c.geometry.dispose();c.material.dispose()});
+ [delivered,...others].forEach((q,n)=>{
+  const color=q.team==="A"?teamA.threeHex:teamB.threeHex;
+  if(n)aimGhosts.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(q.path), new THREE.LineBasicMaterial({color})));
+  if(q.out)return;
+  const ring=new THREE.Mesh(new THREE.RingGeometry(STONE_R*0.8,STONE_R*1.1,40), new THREE.MeshBasicMaterial({color}));
+  ring.rotation.x=-Math.PI/2;ring.position.set(q.x,0.02,q.z);
+  aimGhosts.add(ring);
+ });
+ aimGhosts.visible=true;
+}
+
+// --- KAMP: omganger med 8 steiner per lag ---
+let ENDS=4; // uavgjort etter siste omgang gir ekstraomgang
+let match=null; // {thrown, end, total, first, scorer, snapshot, team, over, done}
+let botTimer=0;
+const teamName=t=>t==="A"?teamA.name:teamB.name;
+const inHouse=q=>Math.hypot(q.x,q.z-TEE_Z)<=1.83+STONE_R;
+const inGuardZone=q=>q.z>TEE_Z&&!inHouse(q);
+const onCentre=q=>Math.abs(q.x)<=STONE_R+0.01;
+let netMode=()=>false, netWait=()=>false; // settes av onlinespillet
+const botTurn=()=>botMode()&&throwTeam==="B";
+
+function cancelBot(){clearTimeout(botTimer);botPending=false}
+function clearSheet(){
+ cancelBot();hideAim();
+ while(stoneGroup3d.children.length)stoneGroup3d.remove(stoneGroup3d.children[0]);
+ active3d=[];trackedStone3d=null;shotRemoved=[];
+}
+function showNext(label){
+ $("nextBtn").hidden=!label;$("throw3dBtn").hidden=!!label;
+ if(label)$("nextBtn").textContent=label;
+}
+function scoreText(){return teamName("A")+" "+match.total.A+" – "+match.total.B+" "+teamName("B")}
+function matchStatus(prefix){
+ const who=netMode()?(netWait()?"Motstanderen kaster.":"Din tur."):botMode()?(botTurn()?"Boten kaster.":"Din tur."):teamName(throwTeam)+" kaster.";
+ return (prefix?prefix+" ":"")+"Omgang "+match.end+", stein "+(match.thrown+1)+" av 16. "+who+" ("+scoreText()+")";
+}
+function startEnd(){
+ clearSheet();showNext("");
+ Object.assign(match,{thrown:0,scorer:null,over:false,first:throwTeam});
+ updateTeamButtonLabels();spawnPreview3D();setupSpecialEffects();
+ $("status3d").textContent=matchStatus(teamName(throwTeam==="A"?"B":"A")+" har siste stein.");
+ scheduleBot();
+}
+function startMatch(){
+ match={end:1,total:{A:0,B:0},done:false};
+ $("color3d").disabled=true;
+ $("matchBtn").textContent="Avslutt kamp";
+ $("resetShot3d").textContent="Start kampen på nytt";
+ startEnd();
+}
+function nextEnd(){
+ if(!match||!match.over)return;
+ if(match.done){throwTeam="A";return startMatch()}
+ throwTeam=match.scorer||match.first; // laget som fikk poeng, kaster først
+ match.end++;startEnd();
+}
+function stopMatch(){
+ cancelBot();match=null;showNext("");
+ $("color3d").disabled=false;
+ $("matchBtn").textContent="Start kamp";
+ $("resetShot3d").textContent="Nullstill til skannet oppsett";
+}
+function endScore(){
+ match.over=true;
+ const house=active3d.filter(inHouse).sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z));
+ let text="Omgang "+match.end+" er ferdig: ingen poeng.";
+ if(house.length){
+  match.scorer=house[0].team;
+  let n=1;while(n<house.length&&house[n].team===match.scorer)n++;
+  match.total[match.scorer]+=n;
+  text="Omgang "+match.end+" er ferdig: "+teamName(match.scorer)+" får "+n+" poeng.";
+ }
+ match.done=match.end>=ENDS&&match.total.A!==match.total.B;
+ showNext(match.done?"Ny kamp":"Neste omgang");
+ return text+(match.done?" "+teamName(match.total.A>match.total.B?"A":"B")+" vinner! ":" Stilling: ")+scoreText()+".";
+}
+function restoreStones(list){
+ while(stoneGroup3d.children.length)stoneGroup3d.remove(stoneGroup3d.children[0]);
+ active3d=list.map(q=>({mesh:buildStone3D(q.team,q.x,q.z), kind:q.stone?.kind||q.kind, team:q.team, x:q.x, z:q.z, vx:0, vz:0, w:0, out:false}));
+}
+// Kalles når alle steiner har stoppet etter et kast
+function finishMatchThrow(){
+ const {snapshot,team}=match;
+ let msg="";
+ match.thrown++;
+ // Femsteinsregelen og no-tick gjelder til og med omgangens 5. stein
+ if(match.thrown<=5){
+  const guards=snapshot.filter(q=>q.team!==team&&inGuardZone(q));
+  const removed=guards.some(q=>!active3d.includes(q.stone));
+  const ticked=guards.some(q=>onCentre(q)&&active3d.includes(q.stone)&&!(onCentre(q.stone)&&inGuardZone(q.stone)));
+  if(removed){
+   restoreStones(snapshot);
+   msg="Femsteinsregelen: en frivakt ble spilt ut. Kastet stein er fjernet og steinene lagt tilbake.";
+  }else if(ticked&&(netMode()||(botMode()&&team==="A")||confirm("No-tick: en stein på midtlinjen ble flyttet. Trykk OK for å legge steinene tilbake, eller Avbryt for å la dem ligge."))){
+   restoreStones(snapshot);
+   msg="No-tick-regelen: kastet stein er fjernet og steinene lagt tilbake.";
+  }
+ }
+ throwTeam=team==="A"?"B":"A";
+ updateTeamButtonLabels();
+ if(match.thrown>=16){clearSpecialEffects();$("status3d").textContent=(msg?msg+" ":"")+endScore();return}
+ placeGates();spawnPreview3D();
+ active3d.forEach(q=>{if(q.kind&&q.mesh.children.every(c=>!c.isSprite))decorate(q.mesh,q.kind)});
+ $("status3d").textContent=matchStatus(msg);
+ scheduleBot();
+}
+
+// --- BOT: prøver ut aktuelle kast i simulatoren og velger det beste ---
+const BOT={ // angle = siktefeil i grader, power = fartsfeil, takeout = hvor ofte den vurderer utslag
+ easy:  {angle:1.3, power:0.030, takeout:0,   name:"lett"},
+ medium:{angle:0.6, power:0.014, takeout:0.5, name:"middels"},
+ hard:  {angle:0.25,power:0.006, takeout:1,   name:"vanskelig"},
+ expert:{angle:0.07,power:0.0015,takeout:1,   name:"ekspert"}
+};
+const drawPower=z=>clamp(0.15+0.60*(LAUNCH_Z-z-20)/18, 0.15, 0.75);
+// Finner vinkelen som får steinen til å passere (tx,tz), med curlen regnet inn
+function aimAt(tx,tz,power,spin){
+ const q={x:0,z:LAUNCH_Z,vx:0,vz:-releaseSpeed(power),w:spin*1.2};
+ while(q.z>tz&&stepStone(q,1/120,"none"));
+ return Math.atan((tx-q.x)/(LAUNCH_Z-q.z));
+}
+function rateShot(shot){
+ const left=shot.stones.filter(q=>!q.out), house=left.filter(inHouse)
+  .sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z));
+ let score=0;
+ if(house.length){
+  let n=1;while(n<house.length&&house[n].team===house[0].team)n++;
+  const d=Math.hypot(house[0].x,house[0].z);
+  score=(house[0].team==="B"?1:-1)*(10*n+2-d);
+ }
+ house.forEach(q=>score+=q.team==="B"?1:-1);
+ // Ikke bryt femsteinsregelen
+ if(match&&match.thrown<5&&active3d.some((q,i)=>q.team!==throwTeam&&inGuardZone(q)&&shot.stones[i+1].out))score-=100;
+ return score;
+}
+function chooseBotShot(cfg){
+ const tries=[];
+ const add=(tx,tz,power)=>[-0.6,0.6].forEach(spin=>tries.push({power,spin,angle:aimAt(tx,tz,power,spin)}));
+ [[0,0],[0.5,0.1],[-0.5,0.1],[0,-0.5],[0,0.7]].forEach(([x,z])=>add(x,z,drawPower(z)));
+ add(0,3,drawPower(3)); // frivakt
+ if(Math.random()<cfg.takeout)
+  active3d.filter(q=>q.team!=="B").forEach(q=>[0.77,0.83].forEach(p=>add(q.x,q.z,p)));
+ // Porter endrer farten, så prøv også litt løsere og hardere
+ if(specialZones.length)tries.slice().forEach(t=>[-0.06,0.06].forEach(d=>tries.push({...t,power:clamp(t.power+d,0.15,1)})));
+ let best=null;
+ tries.forEach(t=>{
+  t.score=rateShot(predictShot(releaseSpeed(t.power),t.angle,t.spin));
+  if(!best||t.score>best.score)best=t;
+ });
+ return best;
+}
+const noise=()=>(Math.random()+Math.random()+Math.random()-1.5)*2; // omtrent normalfordelt
+function botThrow(){
+ botPending=false;
+ if(!match||match.over||!botTurn()||trackedStone3d)return;
+ const cfg=BOT[$("botDifficulty").value];
+ pickKind="normal";
+ if(chaos()&&Math.random()<cfg.takeout*0.35){
+  const free=["bomb","heavy","ghost"].filter(k=>!usedKinds.B.has(k));
+  if(free.length)pickKind=free[Math.floor(Math.random()*free.length)];
+ }
+ const shot=chooseBotShot(cfg);
+ const power=clamp(shot.power+noise()*cfg.power,0.15,1);
+ const angle=shot.angle+noise()*cfg.angle*Math.PI/180;
+ const own=$("curl").value;
+ $("curl").value=Math.round(shot.spin*100);
+ launch3DWithParams(power,{x:Math.sin(angle),z:-Math.cos(angle)});
+ $("curl").value=own;$("curl").oninput();
+ $("status3d").textContent="Bot ("+cfg.name+") spiller …";
+}
+function scheduleBot(){
+ if(!match||match.over||!botTurn())return;
+ botPending=true;clearTimeout(botTimer);
+ botTimer=setTimeout(botThrow,900);
+}
+
+function removeOutOfPlayStones(){
+ const toRemove=[];
+ active3d.forEach(s=>{
+  if(s.out){
+   toRemove.push(s);
+   return;
+  }
+  const v=Math.hypot(s.vx, s.vz);
+  // Kastet stein må helt over hogline, unntatt hvis den har truffet en annen stein
+  if(s.mustClearHog && v < 0.03 && s.z + STONE_R > FAR_HOG_Z){
+   s.outReason="kort (før hogline)";
+   toRemove.push(s);
+   return;
+  }
+  if(s.z + STONE_R < BACKLINE_Z){
+   s.outReason="for lang (over backline)";
+   toRemove.push(s);
+   return;
+  }
+ });
+
+ let removedMessages=[];
+ toRemove.forEach(s=>{
+  stoneGroup3d.remove(s.mesh);
+  if(s.outReason) removedMessages.push(s.outReason);
+ });
+ active3d = active3d.filter(s => !toRemove.includes(s));
+ return removedMessages;
+}
+
+let shotRemoved=[];
+function tick3D(dt){
+ if(!active3d.length && !trackedStone3d)return;
+
+ // Korte delsteg gir riktige treff også i høy fart
+ const dtSec = dt / 60 * TIME_SCALE, steps = Math.max(1, Math.ceil(dtSec * 240)), h = dtSec / steps;
+ for(let n=0;n<steps;n++){
+  active3d.forEach(s=>{
+   if(s.out)return;
+   const fromZ=s.z;
+   if(!stepStone(s,h,sweepMode3d)){
+    if(s.kind==="bomb"&&s.z<FAR_HOG_Z)explode(s,active3d,true);
+    return;
+   }
+   applyZones(s,fromZ,true);
+   if(Math.abs(s.x) >= SHEET_W/2 - STONE_R){
+    s.out=true; s.vx=0; s.vz=0; s.outReason="traff sidevantet";
+   }else if(s.z + STONE_R < BACKLINE_Z){
+    s.out=true; s.vx=0; s.vz=0; s.outReason="for lang (over backline)";
+   }
+  });
+  for(let i=0;i<active3d.length;i++)
+   for(let j=i+1;j<active3d.length;j++)
+    if(!active3d[i].out && !active3d[j].out) collide(active3d[i], active3d[j]);
+ }
+ active3d.forEach(s=>{
+  s.mesh.position.set(s.x, 0, s.z);
+  s.mesh.rotation.y -= s.w * SPIN_SHOW * dtSec;
+ });
+
+ shotRemoved.push(...removeOutOfPlayStones());
+
+ const stillMoving=active3d.some(q=>Math.hypot(q.vx,q.vz)>=0.03);
+ if(!stillMoving && trackedStone3d){
+  const msg = shotRemoved.length
+   ? "Stein tatt ut av spill ("+shotRemoved.join(", ")+"). Ny stein er klar."
+   : "Alle steiner ligger i ro. Ny stein er klar!";
+  shotRemoved=[];
+  trackedStone3d=null;
+  if(match)return finishMatchThrow();
+  spawnPreview3D();$("status3d").textContent=msg;
+ }
+}
+
+// Lite oversiktsbilde av boet, steinene og siktet (sett rett ovenfra)
+let aimPath=[];
+function drawMini(){
+ const c=$("mini"), dpr=Math.min(window.devicePixelRatio||1,3), w=c.clientWidth||120, h=c.clientHeight||226;
+ if(c.width!==Math.round(w*dpr)){c.width=Math.round(w*dpr);c.height=Math.round(h*dpr)}
+ const g=c.getContext("2d"), top=BACKLINE_Z-0.4, bottom=chaos()&&specialZones.length?12:FAR_HOG_Z+0.4; // lengre utsnitt når det står porter på banen
+ const k=Math.min(w/SHEET_W, h/(bottom-top));
+ const X=x=>w/2+x*k, Z=z=>(z-top)*k;
+ g.setTransform(dpr,0,0,dpr,0,0);
+ g.fillStyle="#eaf6fb";g.fillRect(0,0,w,h);
+ const circle=(x,z,r,col)=>{g.beginPath();g.arc(X(x),Z(z),r*k,0,Math.PI*2);g.fillStyle=col;g.fill()};
+ [[1.83,"#1d63b8"],[1.22,"#fff"],[0.61,"#c62828"],[0.15,"#fff"]].forEach(([r,col])=>circle(0,TEE_Z,r,col));
+ const line=(z,col,lw)=>{g.fillStyle=col;g.fillRect(0,Z(z)-lw/2,w,lw)};
+ line(TEE_Z,"#2b4c63",1);line(BACKLINE_Z,"#2b4c63",1);line(FAR_HOG_Z,"#c62828",3);
+ g.fillStyle="#2b4c63";g.fillRect(X(0)-0.5,0,1,h);
+ const stone=s=>{
+  const hex=s.team==="A"?teamA.hex:teamB.hex;
+  circle(s.x,s.z,STONE_R*1.15,"#4a4f55");circle(s.x,s.z,STONE_R*0.8,hex);
+ };
+ if(chaos()){
+  specialZones.forEach(q=>{
+   g.fillStyle="#"+ZONES[q.type].color.toString(16).padStart(6,"0");
+   g.fillRect(X(q.x-GATE_W/2),Math.min(h-4,Z(q.z))-2,GATE_W*k,4);
+   if(q.to){g.beginPath();g.arc(X(q.to.x),Z(q.to.z),0.3*k,0,Math.PI*2);g.strokeStyle=g.fillStyle;g.lineWidth=2;g.stroke()}
+  });
+ }
+ active3d.forEach(stone);
+ if(aimLine3d&&aimLine3d.visible&&aimPath.length>1){
+  // Steiner som blir truffet: strek i lagfargen, og ring (eller kryss hvis ute av spill)
+  aimHits.slice(1).forEach(q=>{
+   g.strokeStyle=q.team==="A"?teamA.hex:teamB.hex;g.lineWidth=2;
+   g.beginPath();q.path.forEach((p,i)=>i?g.lineTo(X(p.x),Z(p.z)):g.moveTo(X(p.x),Z(p.z)));g.stroke();
+   const x=X(q.x), y=Math.max(4,Z(q.z)), r=STONE_R*1.3*k;
+   g.beginPath();
+   if(q.out){g.moveTo(x-r,y-r);g.lineTo(x+r,y+r);g.moveTo(x+r,y-r);g.lineTo(x-r,y+r)}else g.arc(x,y,r,0,Math.PI*2);
+   g.stroke();
+  });
+  g.beginPath();
+  aimPath.forEach((p,i)=>i?g.lineTo(X(p.x),Z(p.z)):g.moveTo(X(p.x),Z(p.z)));
+  g.strokeStyle="#0d151e";g.lineWidth=2;g.setLineDash([5,3]);g.stroke();g.setLineDash([]);
+  // Ring der steinen vil stoppe (uten kosting)
+  if(gameMode==="setup"||aimStars<3){
+  const e=aimPath[aimPath.length-1];
+  g.beginPath();g.arc(X(e.x),Z(e.z),STONE_R*1.3*k,0,Math.PI*2);g.strokeStyle="#0d151e";g.lineWidth=1.5;g.stroke();
+  }
+ }
+}
+
+// --- KOSTE-EFFEKT: kosteputer foran steinen og isdryss ---
+let sweepFx=null;
+const FROST=160;
+function makeSweepFx(){
+ // Avrundet, avlang flate (L = lengde, W = bredde, H = høyde) med myke kanter
+ const rounded=(L,W,H,color)=>{
+  const b=Math.min(H/2,0.012), r=W/2-b, a=L/2-b-r, p=new THREE.Shape();
+  p.absarc(a,0,r,-Math.PI/2,Math.PI/2);
+  p.absarc(-a,0,r,Math.PI/2,Math.PI*1.5);
+  const g=new THREE.ExtrudeGeometry(p,{depth:Math.max(0.001,H-2*b),bevelThickness:b,bevelSize:b,bevelSegments:5,curveSegments:24});
+  g.rotateX(-Math.PI/2);g.translate(0,b,0);
+  return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:0.45}));
+ };
+ const broom=()=>{
+  const g=new THREE.Group();
+  const pad=rounded(0.24,0.11,0.024,0xf97316);
+  const head=rounded(0.22,0.095,0.05,0x1e293b);
+  head.position.y=0.018;
+  g.add(pad,head);g.visible=false;
+  scene3d.add(g);return g;
+ };
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute("position",new THREE.BufferAttribute(new Float32Array(FROST*3).fill(-10),3));
+ const frost=new THREE.Points(geo,new THREE.PointsMaterial({color:0x38bdf8,size:0.035,transparent:true,opacity:0.85}));
+ frost.frustumCulled=false;
+ scene3d.add(frost);
+ sweepFx={brooms:[broom(),broom()],frost,bits:Array.from({length:FROST},()=>({life:0})),last:0};
+}
+function updateSweepFx(){
+ if(!scene3d)return;
+ if(!sweepFx)makeSweepFx();
+ const now=performance.now()/1000, dt=Math.min(now-(sweepFx.last||now),0.05);sweepFx.last=now;
+ const s=trackedStone3d, mode=sweepMode3d, v=s?Math.hypot(s.vx,s.vz):0;
+ const on=!!s&&mode!=="none"&&v>=STOP_V;
+ const heads=[];
+ sweepFx.brooms.forEach((b,i)=>{
+  b.visible=on&&(mode==="both"||i===0);
+  if(!b.visible)return;
+  const fx=s.vx/v, fz=s.vz/v, rx=-fz, rz=fx; // fremover og til høyre for steinen
+  const inside=s.w<0?-1:1;
+  const side=mode==="both"?(i?1:-1):mode==="with"?inside:-inside;
+  const ahead=0.34+i*0.17, lat=side*0.07+Math.sin(now*26+i*Math.PI)*0.11;
+  b.position.set(s.x+fx*ahead+rx*lat, 0, s.z+fz*ahead+rz*lat);
+  b.rotation.y=Math.atan2(-rz,rx);
+  heads.push(b.position);
+ });
+ const pos=sweepFx.frost.geometry.attributes.position;
+ let spawn=heads.length?5:0;
+ sweepFx.bits.forEach((q,i)=>{
+  if(q.life<=0&&spawn>0){
+   spawn--;
+   const h=heads[spawn%heads.length];
+   Object.assign(q,{life:0.2+Math.random()*0.3,x:h.x+(Math.random()-0.5)*0.2,y:0.02,z:h.z+(Math.random()-0.5)*0.12,
+    vx:(Math.random()-0.5)*1.2,vy:0.3+Math.random()*0.8,vz:(Math.random()-0.5)*1.2});
+  }
+  if(q.life>0){
+   q.life-=dt;q.vy-=3*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;
+   pos.setXYZ(i,q.x,q.y,q.z);
+  }else pos.setXYZ(i,0,-10,0);
+ });
+ pos.needsUpdate=true;
+}
+
+function animate3D(t){
+ if(!renderer3d)return;
+ const now=t||performance.now();
+ if(!animate3D.last)animate3D.last=now;
+ const dt=Math.min((now-animate3D.last)/16.67, 2.5);
+ animate3D.last=now;
+ tick3D(dt);
+ updateCamera3D();
+ updateSweepFx();
+ renderer3d.render(scene3d, camera3d);
+ drawMini();
+ requestAnimationFrame(animate3D);
+}
+
+// --- RÅD I SITUASJONSDELEN: prøver mange kast og viser det beste ---
+function rateFor(shot,me){
+ const house=shot.stones.filter(q=>!q.out&&inHouse(q)).sort((a,b)=>Math.hypot(a.x,a.z)-Math.hypot(b.x,b.z));
+ let score=0, points=0;
+ if(house.length){
+  let n=1;while(n<house.length&&house[n].team===house[0].team)n++;
+  points=house[0].team===me?n:-n;
+  score=(points>0?1:-1)*(10*n+2-Math.hypot(house[0].x,house[0].z));
+ }
+ house.forEach(q=>score+=q.team===me?1:-1);
+ if(match&&match.thrown<5&&active3d.some((q,i)=>q.team!==me&&inGuardZone(q)&&shot.stones[i+1].out))score-=100;
+ return {score,points};
+}
+// Legger lagets situasjon (stilling, stein og omganger igjen) oppå stillingen på isen
+function strategyValue(shot,me,ctx){
+ const base=rateFor(shot,me), p=base.points, stones=shot.stones;
+ const mine=ctx.diff, lastEnd=ctx.ends===1;
+ // Tidlig i omgangen betyr det lite hvem som ligger best, særlig når man må ta sjanser
+ let score=base.score*(ctx.aggr>0.3?(ctx.n<=6?0.2:ctx.n<=10?0.5:1):1);
+ // Femsteinsregelen: ikke spill ut motstanderens frivakter med stein 1–5
+ if(!match&&ctx.n<=5&&active3d.some((q,i)=>q.team!==me&&inGuardZone(q)&&stones[i+1].out))score-=100;
+ if(ctx.n===16){
+  // Siste stein: poengene avgjør
+  if(lastEnd){const d=mine+p;score=(d>0?1000:d===0?500:0)+p*10}
+  else if(p===0)score=ctx.hammer&&!stones.some(q=>!q.out&&inHouse(q))?(stones[0].out?9.5:9):0; // blank beholder siste stein
+  else if(p===1)score=ctx.hammer?4:10;
+  else score=p*10;
+  return {score:score+base.score*0.01,points:p};
+ }
+ const left=stones.filter(q=>!q.out), guards=left.filter(q=>q.team===me&&inGuardZone(q)).length;
+ const removed=stones.filter((q,i)=>i&&q.out&&active3d[i-1].team!==me).length;
+ const early=ctx.n<=10?1:0.3;
+ if(ctx.aggr>0)score+=ctx.aggr*(4*guards*early+0.8*left.length*early);
+ if(ctx.aggr<0)score+=-ctx.aggr*(4*removed-0.8*left.length);
+ if(ctx.hammer&&p===1&&ctx.n>=12&&!lastEnd)score-=4; // med siste stein vil man helst ta to
+ return {score,points:p};
+}
+function hintContext(){
+ const me=$("hintTeam").value, a=Number($("hintA").value), b=Number($("hintB").value);
+ const n=Number($("hintStone").value), ends=Number($("hintEnds").value);
+ const diff=me==="A"?a-b:b-a, hammer=n%2===0; // lagene kaster annenhver gang, stein 16 er siste
+ // aggr: +1 = må ta sjanser, -1 = bør holde det enkelt
+ let aggr=diff<0?Math.min(1,-diff/ends):diff>0?-Math.min(1,diff/ends):(hammer?0.2:-0.1);
+ return {me,n,ends,diff,hammer,aggr};
+}
+function findBestShot(ctx){
+ const me=throwTeam, tries=[];
+ const add=(tx,tz,power)=>[-1,-0.6,0.6,1].forEach(spin=>tries.push({power,spin,angle:aimAt(tx,tz,power,spin)}));
+ [[0,0],[0.5,0.1],[-0.5,0.1],[0,-0.5],[0,0.7],[0,3],[0.7,3],[-0.7,3]].forEach(([x,z])=>add(x,z,drawPower(z)));
+ add(1.9,0,0.95); // gjennomkast, for å blanke omgangen
+ active3d.forEach(q=>[-0.18,0,0.18].forEach(dx=>(q.team===me?[0.7]:[0.7,0.77,0.85]).forEach(power=>add(q.x+dx,q.z,power))));
+ const run=(t,da=0,dp=0)=>{
+  const shot=predictShot(releaseSpeed(clamp(t.power+dp,0.15,1)), t.angle+da, t.spin);
+  return {...strategyValue(shot,me,ctx),shot};
+ };
+ const usable=tries.filter(t=>Math.abs(t.angle)<=12*Math.PI/180);
+ usable.forEach(t=>t.res=run(t));
+ // De beste prøves også med små bom, så rådet ikke bare virker når man treffer perfekt
+ const top=usable.sort((a,b)=>b.res.score-a.res.score).slice(0,10), a=0.2*Math.PI/180;
+ top.forEach(t=>t.safe=(t.res.score*2+[[a,0],[-a,0],[0,0.008],[0,-0.008]].reduce((sum,[da,dp])=>sum+run(t,da,dp).score,0))/6);
+ return top.sort((x,y)=>y.safe-x.safe)[0];
+}
+function strategyText(ctx){
+ const stand=ctx.diff>0?"leder med "+ctx.diff:ctx.diff<0?"ligger under med "+(-ctx.diff):"står likt";
+ const plan=ctx.n===16?(ctx.ends===1?"siste stein avgjør kampen":"siste stein i omgangen"):ctx.aggr>0.3?"spill offensivt og hold steiner i spill":ctx.aggr<-0.3?"spill sikkert og rydd unna":"spill balansert";
+ return "Stein "+ctx.n+"/16, "+ctx.ends+(ctx.ends===1?" omgang":" omganger")+" igjen, dere "+stand+(ctx.hammer?" og har siste stein":"")+": "+plan+".";
+}
+function describeShot(best){
+ const me=throwTeam, stones=best.res.shot.stones, own=stones[0], others=stones.slice(1);
+ const removed=others.filter((q,i)=>q.out&&active3d[i].team!==me).length;
+ const moved=others.filter((q,i)=>!q.out&&Math.hypot(q.x-active3d[i].x,q.z-active3d[i].z)>0.1).length;
+ let what;
+ if(removed)what="Slå ut "+(removed>1?removed+" motstandersteiner":"motstandersteinen");
+ else if(moved)what="Dytt til "+(moved>1?"steinene":"steinen");
+ else if(own.out)what="Kast gjennom";
+ else if(inHouse(own))what=Math.hypot(own.x,own.z)<0.3?"Legg til knappen":"Legg i boet";
+ else what="Legg en frivakt";
+ const pts=best.res.points;
+ const result=pts>0?teamName(me)+" ligger da med "+pts+" poeng":pts<0?"Motstanderen ligger fortsatt med "+(-pts):"Ingen steiner i boet";
+ return "💡 "+teamName(me)+": "+what+" – "+Math.round(best.power*100)+" % fart, "+(best.spin>0?"høyre":"venstre")+" curl. "+result+". Uten kosting.";
+}
+const fill=(id,list,value)=>{$(id).innerHTML=list.map(([v,t])=>`<option value="${v}">${t}</option>`).join("");$(id).value=value};
+const numbers=(a,b)=>Array.from({length:b-a+1},(_,i)=>[a+i,a+i]);
+let hintLast={a:0,b:0,n:1,ends:4};
+function showHammer(){
+ const n=Number($("hintStone").value), me=$("hintTeam").value;
+ $("hintHammer").textContent=teamName(n%2===0?me:me==="A"?"B":"A")+" har siste stein i omgangen.";
+}
+$("hintBtn").onclick=()=>{
+ if(!scene3d||trackedStone3d||gameMode!=="setup"||(match&&match.over))return;
+ // Under en kamp fylles menyen ut fra kampen
+ const d=match?{a:match.total.A,b:match.total.B,n:match.thrown+1,ends:Math.max(1,ENDS-match.end+1)}:hintLast;
+ fill("hintTeam",[["A",teamName("A")],["B",teamName("B")]],throwTeam);
+ fill("hintA",numbers(0,30),d.a);fill("hintB",numbers(0,30),d.b);
+ fill("hintStone",numbers(1,16),d.n);fill("hintEnds",numbers(1,10),d.ends);
+ showHammer();$("hintMenu").hidden=false;
+};
+$("hintStone").onchange=$("hintTeam").onchange=showHammer;
+$("hintCancel").onclick=()=>{$("hintMenu").hidden=true};
+$("hintGo").onclick=()=>{
+ const ctx=hintContext();
+ hintLast={a:Number($("hintA").value),b:Number($("hintB").value),n:ctx.n,ends:ctx.ends};
+ $("hintMenu").hidden=true;
+ if(!match&&throwTeam!==ctx.me){throwTeam=ctx.me;updateTeamButtonLabels();spawnPreview3D()}
+ ctx.me=throwTeam;
+ $("hintBtn").disabled=true;$("status3d").textContent="Tenker …";
+ setTimeout(()=>{
+  $("hintBtn").disabled=false;
+  if(trackedStone3d||gameMode!=="setup")return;
+  const best=findBestShot(ctx);
+  if(!best){$("status3d").textContent="Fant ikke noe godt kast.";return}
+  $("speed").value=(best.power*100).toFixed(1);
+  $("angle").value=(best.angle*180/Math.PI).toFixed(2);
+  $("curl").value=Math.round(best.spin*100);
+  readyForSpin();$("curl").oninput();
+  $("status3d").textContent=describeShot(best)+" "+strategyText(ctx);
+ },40);
+};
+
+function chooseMode(mode){
+ gameMode=mode;botPending=false;$("homePanel").hidden=true;$("gameUI").hidden=false;
+ $("scanPanel").hidden=mode!=="setup";$("sim3dPanel").hidden=false;
+ const names={setup:"Sett opp situasjon",friends:"Vanlig kamp mot venner",bot:"Kamp mot bot",chaos:"Spesialmodus mot venner",chaosbot:"Spesialmodus mot bot"};
+ $("modeName").textContent=names[mode];
+ if($("botDifficultyWrap"))$("botDifficultyWrap").hidden=!botMode();
+ $("effectStatus").textContent=mode==="chaos"?"Porter kommer på hver andre stein.":mode==="chaosbot"?"Porter kommer på hver andre stein.":mode==="bot"?"Du spiller som Lag 1 mot botten.":mode==="friends"?"Lagene bytter tur automatisk.":"Last opp eller bygg en situasjon.";
+ throwTeam="A";updateTeamButtonLabels();
+ const setup=mode==="setup";
+ ["color3d","matchBtn","backToScanBtn","hintBtn"].forEach(id=>$(id).hidden=!setup);
+ if(!scene3d)return;
+ resize3D();
+ if(setup){clearSheet();spawnPreview3D();lastSync="";draw();$("scanPanel").scrollIntoView({behavior:"smooth"});return}
+ startMatch();
+ if(mode==="chaosbot")$("status3d").textContent="Du er Lag 1. Porter kommer på hvert lags 2., 4., 6. og 8. stein.";
+ if(mode==="chaos")$("status3d").textContent="To lag spiller på samme telefon. Porter kommer på lagets 2., 4., 6. og 8. stein.";
+ $("sim3dPanel").scrollIntoView({behavior:"smooth"});
+}
+if($("botDifficulty"))$("botDifficulty").onchange=()=>{
+ const labels={easy:"Lett: større bommargin, nesten ingen taktiske utslag.",medium:"Middels: prøver å legge nær tee og tar noen utslag.",hard:"Vanskelig: sikter presist og vurderer utslag.",expert:"Ekspert: svært presis og velger ofte taktiske utslag."};
+ if(gameMode==="bot")$("effectStatus").textContent=labels[$("botDifficulty").value];
+};
+$("homeBtn").onclick=()=>{
+ if(scene3d){stopMatch();clearSheet();}
+ sweepMode3d="none";$("sweepBox").style.display="none";
+ $("gameUI").hidden=true;$("homePanel").hidden=false;clearSpecialEffects();$("homePanel").scrollIntoView({behavior:"smooth"});};
+
+// Fullskjerm: spinn, kast og statuslinje følger med inn og flyttes tilbake etterpå
+const fullMoved=["status3d","spinBox"].map(id=>({el:$(id),mark:null}));
+function setFull(on){
+ $("stage").classList.toggle("full",on);
+ document.body.style.overflow=on?"hidden":"";
+ fullMoved.forEach(m=>{
+  if(on&&!m.mark){m.mark=document.createComment("plass");m.el.before(m.mark);$("stage").appendChild(m.el)}
+  else if(!on&&m.mark){m.mark.replaceWith(m.el);m.mark=null}
+ });
+ $("fullBtn").textContent=on?"✕ Lukk":"⛶ Fullskjerm";
+ resize3D();
+ if(!on)$("stage").scrollIntoView({block:"nearest"});
+}
+$("kindRow").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+ pickKind=b.dataset.kind;updateKindRow();
+ if(KINDS[pickKind].tip)$("status3d").textContent=KINDS[pickKind].icon+" "+KINDS[pickKind].name+": "+KINDS[pickKind].tip+". Kan brukes én gang per omgang.";
+ spawnPreview3D();if(!$("throw3dBtn").disabled)showAim();
+});
+$("fullBtn").onclick=()=>setFull(!$("stage").classList.contains("full"));
+
+$("start3dBtn").onclick=()=>{
+ sync3D();
+ $("sim3dPanel").scrollIntoView({behavior:"smooth"});
+};
+$("backToScanBtn").onclick=()=>{
+ $("scanPanel").scrollIntoView({behavior:"smooth"});
+};
+$("resetShot3d").onclick=()=>{
+ if(!match)return sync3D();
+ if(trackedStone3d)return;
+ throwTeam="A";startMatch();
+};
+$("matchBtn").onclick=()=>{if(!scene3d||trackedStone3d)return;match?sync3D():(throwTeam="A",startMatch())};
+$("nextBtn").onclick=nextEnd;
+
+$("speed").oninput=readyForSpin;
+$("curl").oninput=()=>{
+ if(!$("throw3dBtn").disabled)showAim();
+ const v=Number($("curl").value);
+ $("curltxt").textContent=v===0?"0 (Ukontrollert)":(v>0?"+"+v+" (Høyre)":v+" (Venstre)");
+};
+$("angle").oninput=readyForSpin;
+
+$("throw3dBtn").onclick=()=>{
+ if(!scene3d||botTurn())return;
+ if(active3d.some(s=>Math.hypot(s.vx,s.vz)>0.05))return;
+ const power=Number($("speed").value)/100;
+ const ang=Number($("angle").value)*Math.PI/180;
+ const dir={x:Math.sin(ang), z:-Math.cos(ang)};
+ launch3DWithParams(power, dir);
+};
+
+$("color3d").onclick=()=>{
+ throwTeam = throwTeam==="A" ? "B" : "A";
+ updateTeamButtonLabels();
+ if(!trackedStone3d) spawnPreview3D();
+};
+
+// Oppsett av de tre kosteknappene (Mot curl, Begge, Med curl)
+function bindSweepButton(btnId, modeName){
+ const btn=$(btnId);
+ btn.onpointerdown=e=>{
+  e.preventDefault();
+  sweepMode3d=modeName;
+  btn.classList.add("success");
+ };
+ const release=()=>{
+  if(sweepMode3d===modeName) sweepMode3d="none";
+  btn.classList.remove("success");
+ };
+ btn.onpointerup=release;
+ btn.onpointerleave=release;
+ btn.onpointercancel=release;
+}
+$("sweepBox").addEventListener("touchstart",e=>e.preventDefault(),{passive:false});
+["selectstart","copy","contextmenu"].forEach(t=>$("sweepBox").addEventListener(t,e=>e.preventDefault()));
+bindSweepButton("sweepAntiBtn", "anti");
+bindSweepButton("sweepBothBtn", "both");
+bindSweepButton("sweepWithBtn", "with");
+
+window.addEventListener("resize", resize3D);
+
+updateTeamButtonLabels();
+init3D();
+draw();
+window.addEventListener("error", e=>{
+ const home=$("homePanel");
+ if(home && !home.hidden){
+  const note=document.getElementById("startupError")||document.createElement("p");
+  note.id="startupError";note.style.cssText="color:#fecaca;background:#542b32;padding:10px;border-radius:8px";
+  note.textContent="En feil oppstod ved oppstart. Last siden på nytt. Hvis feilen fortsetter, prøv en oppdatert nettleser.";
+  home.appendChild(note);
+ }
+});
+</script>
+<script>
+// ONLINESPILL: Firebase-oppsettet
+window.FIREBASE_CONFIG = {apiKey:"AIzaSyASQB0TO3g6PpqbBMKr3fy2znASvnLQAGM",authDomain:"curling-b472e.firebaseapp.com",databaseURL:"https://curling-b472e-default-rtdb.europe-west1.firebasedatabase.app",projectId:"curling-b472e",storageBucket:"curling-b472e.firebasestorage.app",messagingSenderId:"754106268394",appId:"1:754106268394:web:011e60c9cbe66c724af593"};
+</script>
+<script>
+// ===== TILLEGG: utfordringer, turnering, trening, angre/reprise, poengtavle, lyd og lagring =====
+(()=>{
+const store={
+ get(k,d){try{const v=localStorage.getItem("curling."+k);return v?JSON.parse(v):d}catch(e){return this.mem[k]??d}},
+ set(k,v){this.mem[k]=v;try{localStorage.setItem("curling."+k,JSON.stringify(v))}catch(e){}},
+ mem:{}
+};
+const dist=(q,x=0,z=TEE_Z)=>Math.hypot(q.x-x,q.z-z);
+const houseOrder=()=>active3d.filter(inHouse).sort((a,b)=>dist(a)-dist(b));
+const starText=n=>"★".repeat(n)+"☆".repeat(3-n);
+let tour=null, ch=null, tr=null, history=[], frames=[], replay=null, marks=[];
+
+// --- Utfordringer ---
+// Mål: D = legg steinen på et punkt, L = ligg med minst n poeng, X = få k gule ut av boet
+const D=(x=0,z=0,r=[0.3,0.7,1.3])=>({type:"D",x,z,r});
+const L=n=>({type:"L",n});
+const X=(k,stay=true)=>({type:"X",k,stay});
+const points=()=>{const h=houseOrder();let n=0;while(n<h.length&&h[n].team===h[0].team)n++;return !h.length?0:h[0].team==="A"?n:-n};
+function judge(c,m,s){
+ const g=c.goal;
+ if(g.type==="D"){if(!m)return 0;const d=dist(m,g.x,g.z);return d<=g.r[0]?3:d<=g.r[1]?2:d<=g.r[2]?1:0}
+ if(g.type==="L"){
+  const p=points();if(p>=g.n)return 3;
+  const o=c.stones.map(([t,x,z])=>({t,d:dist({x,z}),in:inHouse({x,z})})).filter(q=>q.in).sort((a,b)=>a.d-b.d);
+  let start=0;if(o[0]?.t==="A")while(start<o.length&&o[start].t==="A")start++;
+  return p<=start?0:p>1?2:1;
+ }
+ const before=c.stones.filter(([t,x,z])=>t==="B"&&inHouse({x,z})).length;
+ const gone=before-s.filter(q=>q.team==="B"&&inHouse(q)).length;
+ if(gone>=g.k)return !g.stay||(m&&inHouse(m))?3:2;
+ return gone>0?1:0;
+}
+const CATS={train:"Trening",fun:"Morsomme og vanskelige",last:"Kjente sistesteiner"};
+const CHALLENGES=[];
+const add=(cat,name,text,stones,goal)=>CHALLENGES.push({cat,name,text,stones,goal,id:cat+":"+name,stars(m,s){return judge(this,m,s)}});
+let c="train";
+add(c,"Til knappen","Legg steinen så nær midten du klarer.",[],D());
+add(c,"Topp av boet","Stopp foran i boet, på den blå ringen.",[],D(0,1.5));
+add(c,"Bak i boet","Stopp bak tee uten å gå ut.",[],D(0,-1.2));
+add(c,"Midtvakt","Legg en vakt rett foran boet.",[],D(0,3.4));
+add(c,"Hjørnevakt","Legg en vakt ut til venstre.",[],D(-1.2,3.2));
+add(c,"Åpent utslag","Slå ut den gule og bli i boet.",[["B",0,0]],X(1));
+add(c,"Utslag på siden","Slå ut den gule til høyre og bli i boet.",[["B",1.1,0.2]],X(1));
+add(c,"Bak vakten","Curl deg rundt vakten og inn til midten.",[["B",0,3.5]],D(0,0,[0.45,1,1.8]));
+add(c,"Dytt inn egen","Dytt din egen stein inn i boet så du ligger.",[["A",0,2.4],["B",0.9,-0.3]],L(1));
+add(c,"Frys","Legg deg helt inntil den gule.",[["B",0,0]],D(0,0.3,[0.12,0.35,0.8]));
+c="fun";
+add(c,"Nåløyet","To vakter, en trang port. Finn veien til knappen.",[["B",-0.38,3.2],["B",0.38,3.2]],D(0,0,[0.4,0.9,1.6]));
+add(c,"Muren","Tre vakter på rad. Kom deg rundt.",[["B",-0.32,3.6],["B",0,3.6],["B",0.32,3.6]],D(0,0,[0.45,1,1.8]));
+add(c,"Dobbelt utslag","Få begge de gule ut.",[["B",-0.12,0.35],["B",0.22,-0.05]],X(2));
+add(c,"Spredt dobbel","To gule langt fra hverandre. Ta begge.",[["B",-0.7,0.3],["B",0.5,-0.3]],X(2,false));
+add(c,"Trippelen","Tre gule ut av boet med ett kast.",[["B",0,0.5],["B",-0.25,0],["B",0.25,0]],X(3,false));
+add(c,"Snøballen","Skyv din egen vakt inn og ta poeng.",[["A",0,2.6],["B",0.1,0.2]],L(1));
+add(c,"Treff og rull","Slå ut den gule og rull inn mot midten.",[["B",0.6,0],["B",-0.3,3]],L(1));
+add(c,"Kjedereaksjon","Treff vakten og la den gjøre jobben.",[["B",0,2.5],["B",0,0]],X(1,false));
+add(c,"Tanksen","Den gule på knappen er tre ganger så tung. Ta over boet.",[["B",0.17,0.05,"heavy"]],L(1));
+add(c,"Tung trafikk","Tunge vakter foran en gul på midten. Ta poenget.",[["B",-0.55,3,"heavy"],["B",0.55,3.4,"heavy"],["B",0,0.1]],L(1));
+add(c,"Frem for to","Du har en stein i boet. Gjør det til to poeng.",[["A",-0.8,0.3],["B",0.9,0.9]],L(2));
+add(c,"Full bo","Seks steiner i boet. Ligg når støvet har lagt seg.",[["B",0,0.1],["B",0.35,-0.25],["B",-0.6,0.6],["A",0.7,0.5],["A",-0.4,-0.6],["B",0.2,0.9]],L(1));
+add(c,"Bakdøra","Den gule ligger gjemt. Finn en vei bak.",[["B",0,0],["A",0,0.6],["B",0,3]],L(1));
+add(c,"Femmeren","Få fem poeng i omgangen.",[["A",0.5,0.2],["A",-0.6,-0.3],["A",0.9,-0.6],["A",-1,0.5],["B",0,0.05]],L(5));
+add(c,"Midt i blinken","Kun helt perfekt gir tre stjerner.",[["B",-0.3,3.3],["B",0.5,1.4]],D(0,0,[0.15,0.4,0.9]));
+c="last";
+add(c,"Hackner 1985","Brier-finalen: tynt dobbelt utslag rundt vakten for å utligne. Få begge de gule ut.",[["B",0.3,0.4],["B",-0.15,-0.5],["B",0.55,3]],X(2));
+add(c,"Howard 1987","Brier-finalen: motstanderen var for tung på en frys. Slå den ut og tell fem.",[["B",0,0],["A",0.5,0.4],["A",-0.6,0.3],["A",0.4,-0.8],["A",-0.9,-0.5]],L(5));
+add(c,"Schmirler 1997","Olympiske uttak: redirigert via en stein ute ved kanten. Ta poenget.",[["A",1.65,0.8],["B",0.1,0],["B",0,2.6]],L(1));
+add(c,"Law 2000","VM-finalen mot Sveits kom ned til siste stein. Sett den og ligg.",[["B",0.45,0.15],["A",-0.9,0.6],["B",0,2.9]],L(1));
+add(c,"Stone of Destiny 2002","Rhona Martins OL-gull: trekk inn til midten og puff unna den sveitsiske.",[["B",0.3,0.15],["B",-0.4,3.1]],L(1));
+add(c,"Trulsen 2002","OL-finalen: Kevin Martin bommet og Norge tok gull. Klarer du kastet for Canada?",[["B",0.55,0.2],["B",0.2,2.8]],L(1));
+add(c,"Jones 2005","Scotties-finalen: in-off på en gjemt stein, fire poeng.",[["B",0,0.05],["B",0,2.6],["A",-0.55,2.2],["A",0.6,0.3],["A",-0.7,-0.4],["A",0.3,-0.9]],L(4));
+add(c,"Ott 2006","OL-finalen: Sveits trekker for to og tvinger frem ekstraomgang.",[["A",0.4,0.3],["B",0.8,-0.5],["B",0,2.8]],L(2));
+add(c,"Norberg 2006","OL-finalen, ekstraomgang: dobbelt utslag og bli liggende. Gull til Sverige.",[["B",-0.15,0.3],["B",0.25,-0.1],["A",-1,0.4]],X(2));
+add(c,"Norberg 2010","OL-finalen, 10. omgang: utslag for to og utligning.",[["B",0.1,0.05],["A",-0.6,0.2],["B",0.4,3]],L(2));
+add(c,"Bernard 2010","Dobbelten Canada bommet på i ekstraomgangen. Klarer du den?",[["B",0.3,0.2],["B",-0.05,-0.25]],X(2));
+add(c,"Jones 2010","Scotties-finalen: presist pirk på siste stein, ett poeng.",[["B",0.25,0],["A",-0.45,0.1],["B",-0.3,3.2]],L(1));
+add(c,"Koe 2010","Brier-finalen, ekstraomgang: trekk til knappen.",[["B",0.5,0.2],["B",-0.2,3.3]],D(0,0,[0.3,0.55,1]));
+add(c,"Jacobs 2013","Olympiske uttak: dobbel runback for to poeng.",[["A",0,2.7],["B",0.05,0.3],["B",-0.35,-0.2],["A",0.8,-0.4]],L(1));
+add(c,"Koe 2016","VM-finalen: danskene fryste seg inntil. Pirk ut den gule.",[["A",0,0],["B",0,0.3]],X(1,false));
+add(c,"Homan 2017","Scotties-finalen: tynn dobbel for å overleve. Få begge ut.",[["B",-0.75,0.4],["B",0.7,-0.2],["B",0,3.2]],X(2,false));
+add(c,"Gushue 2017","Første Brier-tittel, på hjemmebane: trekk forbi den gule, foran på åttefoten.",[["B",0.2,1.35],["B",-0.3,3.4]],L(1));
+add(c,"Shuster 2018","OL-finalen: dobbelten som ga fem poeng og gull til USA.",[["B",0.1,0.15],["B",-0.3,-0.2],["A",0.7,0.3],["A",-0.9,0.3],["A",0.5,-0.8],["A",-0.6,-0.9],["A",1.2,-0.2]],L(5));
+add(c,"Koe 2019","Brier-finalen: ta to og bli liggende.",[["B",-0.3,0.2],["B",0.35,-0.3],["A",-1,-0.3]],X(2));
+add(c,"Edin 2021","VM-finalen: dobbelt utslag som ga fem poeng i 9. omgang.",[["B",0,0.2],["B",0.4,-0.2],["A",-0.6,0.4],["A",0.8,0.5],["A",-0.8,-0.5],["A",0.2,-1]],L(5));
+add(c,"Gushue 2022","Brier-finalen, ekstraomgang: Koe la seg på firefoten. Rydd den og bli liggende.",[["B",0.15,0.4],["B",1.6,-0.3],["B",-0.2,3]],X(1));
+add(c,"Edin 2023","VM: det berømte spinnkastet. Flytt den gule fra din egen og tell to.",[["A",0.2,0],["B",0.2,0.3],["A",-0.9,0.4],["B",0.1,3]],L(2));
+add(c,"Edin 2024","VM-finalen, ekstraomgang: trekk fra langt ute til like innenfor den gule.",[["B",0.45,0.1],["B",0,3.2]],L(1));
+add(c,"Mouat 2025","VM-finalen: trekk til knappen for seieren.",[["B",-0.4,0.15],["B",0.1,3]],D(0,0,[0.3,0.4,0.9]));
+add(c,"Hasselborg 2026","OL-finalen: siste stein, slå ut Sveits sin beste og ta gull.",[["B",0.1,0.1],["B",-0.2,0.35],["A",0.9,0.2]],L(1));
+const bestStars=()=>store.get("stars50",{});
+
+// --- Skjermelementer ---
+const el=(html,parent,before)=>{const t=document.createElement("template");t.innerHTML=html.trim();const n=t.content.firstChild;parent.insertBefore(n,before||null);return n};
+const grid=document.querySelector(".mode-grid");
+el('<button class="mode-card" id="cardChallenge" type="button"><strong>🎯 Utfordringer</strong><span>50 oppgaver: trening, vanskelige og kjente sistesteiner.</span></button>',grid);
+el('<button class="mode-card" id="cardTour" type="button"><strong>🏆 Turnering mot bot</strong><span>Slå lett, middels, vanskelig og ekspert på rad. To omganger per kamp.</span></button>',grid);
+el('<button class="mode-card" id="cardTrain" type="button"><strong>🧊 Treningsmodus</strong><span>Øv på trekk, frivakt og utslag. Ti kast med poeng for presisjon.</span></button>',grid);
+const sim=$("sim3dPanel");
+const chWrap=el('<section class="panel" id="chWrap" hidden><label for="chCat" style="margin-top:0">Tema</label><select id="chCat" style="width:100%;padding:12px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:16px"></select><label for="chSel">Utfordring</label><select id="chSel" style="width:100%;padding:12px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:16px"></select></section>',$("gameUI"),sim);
+const savePanel=el('<section class="panel" id="savePanel" hidden><h2 style="margin-top:0">Lagrede situasjoner</h2><div class="row"><input id="saveName" type="text" placeholder="Navn" maxlength="40" style="flex:1;min-width:0;padding:11px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:16px"><button id="saveNew" type="button" class="success" style="flex:0 0 auto">Lagre</button></div><div id="saveList"></div></section>',$("gameUI"));
+const tools=el('<div class="row" id="toolRow"><button id="undoBtn" type="button">↩ Angre</button><button id="replayBtn" type="button">🎬 Reprise</button><button id="saveBtn" type="button">💾 Lagre</button><button id="muteBtn" type="button">🔊</button></div>',$("spinBox"));
+tools.querySelectorAll("button").forEach(b=>b.style.cssText="flex:1;min-width:0;padding:8px 4px;font-size:13px");
+$("muteBtn").style.flex="0 0 46px";
+const board=el('<div id="scoreboard" hidden style="position:absolute;right:8px;width:92px;box-sizing:border-box;top:184px;background:rgba(13,21,30,.75);border-radius:8px;padding:3px 3px;text-align:center;font-size:9px;line-height:1.35;pointer-events:none"></div>',$("stage"));
+el('<style>#stage.full #scoreboard{margin-top:env(safe-area-inset-top,0px)}#stage.full #gauge{bottom:322px!important}#stage.full #gaugeTxt{bottom:287px!important}</style>',document.head);
+
+// --- Siktenivå (ikke i «Sett opp situasjon») ---
+const aimBox=el('<section class="panel" id="aimBox" hidden><label style="margin-top:0">Sikte – velg nivå</label><div class="row" style="margin-top:4px"><button type="button" data-aim="1">★<br><small>Alt av sikte</small></button><button type="button" data-aim="2">★★<br><small>Første treff</small></button><button type="button" data-aim="3">★★★<br><small>Enkelt sikte</small></button></div></section>',$("gameUI"),sim);
+aimBox.querySelectorAll("button").forEach(b=>{b.style.cssText="flex:1;min-width:0;padding:9px 2px";b.onclick=()=>setAim(Number(b.dataset.aim))});
+function setAim(n){
+ aimStars=[1,2,3].includes(n)?n:1;store.set("aim",aimStars);
+ aimBox.querySelectorAll("button").forEach(b=>b.classList.toggle("active",Number(b.dataset.aim)===aimStars));
+ if(scene3d&&!$("throw3dBtn").disabled)showAim();
+}
+setAim(store.get("aim",1));
+
+// --- Lyd ---
+let muted=store.get("muted",false), snd=null, lastClack=0;
+function initSound(){
+ try{
+  audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+  if(audio.state==="suspended")audio.resume();
+  if(snd)return;
+  const buf=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const loop=(type,f,q)=>{
+   const src=audio.createBufferSource(),fil=audio.createBiquadFilter(),g=audio.createGain();
+   src.buffer=buf;src.loop=true;fil.type=type;fil.frequency.value=f;fil.Q.value=q;g.gain.value=0;
+   src.connect(fil);fil.connect(g);g.connect(audio.destination);src.start();return g;
+  };
+  snd={buf,glide:loop("lowpass",320,0.7),sweep:loop("bandpass",2600,0.8)};
+ }catch(e){snd=null}
+}
+["pointerdown","touchend","keydown"].forEach(t=>document.addEventListener(t,initSound,true));
+document.addEventListener("visibilitychange",()=>{try{document.hidden?audio?.suspend():audio?.resume()}catch(e){}});
+function soundFrame(){
+ if(!snd)return;
+ let v=0;if(!replay)active3d.forEach(q=>v=Math.max(v,Math.hypot(q.vx,q.vz)));
+ else if(!replay.done)v=replay.speed;
+ const t=audio.currentTime, sw=!replay&&trackedStone3d&&sweepMode3d!=="none";
+ snd.glide.gain.setTargetAtTime(muted||v<0.03?0:Math.min(0.35,0.05+v*0.07),t,0.08);
+ snd.sweep.gain.setTargetAtTime(muted||!sw?0:0.05+0.13*Math.abs(Math.sin(performance.now()/75)),t,0.02);
+}
+function clack(power){
+ if(muted||!snd||performance.now()-lastClack<50)return;
+ lastClack=performance.now();
+ try{
+  const t=audio.currentTime, vol=Math.min(0.9,0.2+power*0.35);
+  const src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();
+  src.buffer=snd.buf;f.type="bandpass";f.frequency.value=1700;f.Q.value=3;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.09);
+  src.connect(f);f.connect(g);g.connect(audio.destination);src.start(t);src.stop(t+0.1);
+  const o=audio.createOscillator(),g2=audio.createGain();
+  o.frequency.value=950;g2.gain.setValueAtTime(vol*0.4,t);g2.gain.exponentialRampToValueAtTime(0.001,t+0.12);
+  o.connect(g2);g2.connect(audio.destination);o.start(t);o.stop(t+0.13);
+ }catch(e){}
+}
+const collide0=collide;
+collide=function(a,b){
+ if(!a.mesh)return collide0(a,b); // siktet regner på kopier uten lyd
+ const vx=a.vx,vz=a.vz;collide0(a,b);
+ const d=Math.hypot(a.vx-vx,a.vz-vz);if(d>0.03)clack(d);
+};
+const beep0=beep;beep=function(...a){if(!muted)beep0(...a)};
+const muteLabel=()=>$("muteBtn").textContent=muted?"🔇":"🔊";
+$("muteBtn").onclick=()=>{muted=!muted;store.set("muted",muted);muteLabel()};muteLabel();
+
+// --- Reprise ---
+const snapFrame=t=>({t,list:active3d.map(q=>({mesh:q.mesh,x:q.x,z:q.z,r:q.mesh.rotation.y,team:q.team}))});
+function applyFrame(f){
+ const shown=new Set(f.list.map(q=>q.mesh));
+ [...stoneGroup3d.children].forEach(m=>{if(!shown.has(m))stoneGroup3d.remove(m)});
+ f.list.forEach(q=>{if(q.mesh.parent!==stoneGroup3d)stoneGroup3d.add(q.mesh);q.mesh.position.set(q.x,0,q.z);q.mesh.rotation.y=q.r});
+}
+function startReplay(){
+ if(replay||trackedStone3d||frames.length<2)return;
+ const bot=botPending;cancelBot();hideAim();
+ if(preview3d){scene3d.remove(preview3d);preview3d=null}
+ const thrown=frames[0].list[frames[0].list.length-1].mesh;
+ replay={i:0,t:0,speed:0,thrown,bot,end:frames[frames.length-1],now:snapFrame(0),status:$("status3d").textContent,hidden:{next:$("nextBtn").hidden}};
+ trackedStone3d={x:0,z:LAUNCH_Z,vx:0,vz:-1,w:0,team:frames[0].list[frames[0].list.length-1].team,mesh:thrown};
+ $("status3d").textContent="Reprise …";$("replayBtn").textContent="⏹ Stopp";
+ applyFrame(frames[0]);
+}
+function stopReplay(restore){
+ if(!replay)return;
+ const r=replay;replay=null;trackedStone3d=null;
+ $("replayBtn").textContent="🎬 Reprise";
+ if(!restore)return;
+ applyFrame(r.now);
+ $("status3d").textContent=r.status;
+ if($("nextBtn").hidden&&!ch&&!tr)spawnPreview3D();
+ if(r.bot)scheduleBot();
+}
+function replayTick(dt){
+ const r=replay;r.t+=dt;
+ while(r.i<frames.length-1&&frames[r.i+1].t<=r.t)r.i++;
+ const f=frames[r.i];applyFrame(f);
+ const me=f.list.find(q=>q.mesh===r.thrown);
+ if(me){
+  const vz=(me.z-trackedStone3d.z)/Math.max(dt,0.1)*60;
+  r.speed=Math.min(4,Math.hypot(me.x-trackedStone3d.x,me.z-trackedStone3d.z)/Math.max(dt,0.1)*60);
+  Object.assign(trackedStone3d,{x:me.x,z:me.z,vz:vz||-0.1});
+ }
+ if(r.i===frames.length-1&&r.t>r.end.t+60)stopReplay(true);
+}
+$("replayBtn").onclick=()=>replay?stopReplay(true):startReplay();
+
+// --- Angre ---
+const launch0=launch3DWithParams;
+launch3DWithParams=function(power,dir){
+ if(trackedStone3d||(match&&match.over))return;
+ history.push({
+  stones:active3d.map(q=>({team:q.team,x:q.x,z:q.z,kind:q.kind})), team:throwTeam, bot:botTurn(),
+  match:match&&{thrown:match.thrown,end:match.end,total:{...match.total},first:match.first,scorer:match.scorer,over:false,done:false},
+  used:{A:[...usedKinds.A],B:[...usedKinds.B]}, pick:pickKind, gates:specialZones.map(q=>({...q})),
+  speed:$("speed").value, angle:$("angle").value, curl:$("curl").value
+ });
+ launch0(power,dir);
+ frames=[snapFrame(0)];
+};
+const canUndo=()=>!on&&!tour&&!ch&&!tr&&!replay&&!trackedStone3d&&history.length>0&&(!botMode()||history.some(h=>!h.bot));
+function undo(){
+ if(!canUndo())return;
+ let h=history.pop();while(botMode()&&h.bot)h=history.pop();
+ clearSheet();frames=[];
+ if(match&&h.match)Object.assign(match,h.match,{total:{...h.match.total}});
+ throwTeam=h.team;
+ restoreStones(h.stones);active3d.forEach(q=>decorate(q.mesh,q.kind));
+ usedKinds={A:new Set(h.used.A),B:new Set(h.used.B)};pickKind=h.pick;
+ clearSpecialEffects();
+ h.gates.forEach(g=>{
+  const t=ZONES[g.type];
+  if(g.to)addFlat(new THREE.RingGeometry(0.28,0.36,40),t.color,g.to.x,0.014,g.to.z);
+  specialZones.push(g);buildGate(g.x,g.z,t.color,t.icon+" "+t.name);
+ });
+ updateTeamButtonLabels();updateKindRow();showNext("");spawnPreview3D();
+ $("speed").value=h.speed;$("angle").value=h.angle;$("curl").value=h.curl;$("curl").oninput();
+ $("status3d").textContent="Kastet er angret. Prøv igjen.";
+}
+$("undoBtn").onclick=undo;
+
+// --- Utfordringer ---
+const inCat=cat=>CHALLENGES.map((q,i)=>i).filter(i=>CHALLENGES[i].cat===cat);
+const sumStars=list=>{const b=bestStars();return list.reduce((a,i)=>a+(b[CHALLENGES[i].id]||0),0)};
+function fillChallenges(){
+ const b=bestStars(),cat=CHALLENGES[ch.i].cat;
+ $("chCat").innerHTML=Object.entries(CATS).map(([k,n])=>`<option value="${k}">${n} (${sumStars(inCat(k))}/${inCat(k).length*3} ★)</option>`).join("");
+ $("chCat").value=cat;
+ $("chSel").innerHTML=inCat(cat).map((i,n)=>`<option value="${i}">${n+1}. ${CHALLENGES[i].name}  ${starText(b[CHALLENGES[i].id]||0)}</option>`).join("");
+ $("chSel").value=ch.i;
+}
+const hasNext=()=>ch.i<CHALLENGES.length-1&&CHALLENGES[ch.i+1].cat===CHALLENGES[ch.i].cat;
+function loadChallenge(i){
+ const q=CHALLENGES[i];
+ ch={i,stars:null};clearSheet();clearMarks();frames=[];history=[];showNext("");throwTeam="A";updateTeamButtonLabels();
+ restoreStones(q.stones.map(([team,x,z,kind])=>({team,x,z,kind})));
+ active3d.forEach(o=>decorate(o.mesh,o.kind));
+ if(q.goal.type==="D"&&(q.goal.x||q.goal.z))mark(q.goal.x,q.goal.z);
+ spawnPreview3D();fillChallenges();
+ const text=q.text+(q.cat==="last"?" (Steinplasseringen er gjenskapt omtrentlig.)":"");
+ $("effectStatus").textContent=text;
+ $("status3d").textContent=text+" Du har ett kast.";
+}
+function judgeChallenge(mine){
+ const q=CHALLENGES[ch.i],m=active3d.includes(mine)?mine:null, n=q.stars(m,active3d);
+ ch.stars=n;const b=bestStars();b[q.id]=Math.max(b[q.id]||0,n);store.set("stars50",b);fillChallenges();
+ $("status3d").textContent=starText(n)+" "+["Ikke denne gangen.","Godkjent!","Bra!","Perfekt!"][n]+" Totalt "+sumStars(CHALLENGES.map((_,i)=>i))+" av "+CHALLENGES.length*3+" stjerner.";
+ showNext(n&&hasNext()?"Neste utfordring":"Prøv igjen");
+}
+$("chSel").onchange=()=>{if(ch)loadChallenge(Number($("chSel").value))};
+$("chCat").onchange=()=>{if(!ch)return;const list=inCat($("chCat").value),b=bestStars();loadChallenge(list.find(i=>!b[CHALLENGES[i].id])??list[0])};
+
+// --- Trening ---
+const TASKS={draw:"Trekk: stopp steinen på blinken.",guard:"Frivakt: stopp steinen på blinken foran boet.",take:"Utslag: slå ut den gule og bli gjerne liggende i boet."};
+function clearMarks(){marks.forEach(m=>{scene3d.remove(m);m.geometry.dispose();m.material.dispose()});marks=[]}
+function mark(x,z){
+ [[0,0.07],[0.2,0.26],[0.42,0.46]].forEach(([a,b])=>{
+  const m=new THREE.Mesh(new THREE.RingGeometry(a,b,40),new THREE.MeshBasicMaterial({color:0x16a34a,side:THREE.DoubleSide}));
+  m.rotation.x=-Math.PI/2;m.position.set(x,0.016,z);scene3d.add(m);marks.push(m);
+ });
+}
+function trainThrow(){
+ const rnd=(a,b)=>a+Math.random()*(b-a);
+ clearSheet();clearMarks();frames=[];history=[];showNext("");throwTeam="A";updateTeamButtonLabels();
+ tr.type=["draw","guard","take"][tr.n%3];tr.judged=false;tr.target=null;
+ if(tr.type==="take"){restoreStones([{team:"B",x:rnd(-0.9,0.9),z:rnd(-0.6,0.9)}]);tr.victim=active3d[0]}
+ else{tr.target=tr.type==="draw"?{x:rnd(-0.9,0.9),z:rnd(-0.8,0.8)}:{x:rnd(-0.6,0.6),z:rnd(2.7,4.4)};mark(tr.target.x,tr.target.z)}
+ spawnPreview3D();
+ $("effectStatus").textContent=TASKS[tr.type];
+ $("status3d").textContent="Kast "+(tr.n+1)+" av 10. "+TASKS[tr.type];
+}
+function startTrain(){tr={n:0,sum:0};trainThrow()}
+function judgeTrain(mine){
+ const m=active3d.includes(mine)?mine:null;let p=0;
+ if(tr.type==="take"){
+  const v=tr.victim;
+  if(!active3d.includes(v)||!inHouse(v))p=70+(m&&inHouse(m)?Math.round(30*Math.max(0,1-dist(m)/1.9)):0);
+  else if(v.moved||Math.hypot(v.x-v.x0,v.z-v.z0)>0.05)p=20;
+ }else if(m)p=Math.round(Math.max(0,100-Math.max(0,dist(m,tr.target.x,tr.target.z)-0.07)*60));
+ tr.judged=true;tr.n++;tr.sum+=p;
+ let text=p+" poeng"+(tr.type!=="take"&&m?" ("+Math.round(dist(m,tr.target.x,tr.target.z)*100)+" cm fra blinken)":"")+". Sum "+tr.sum+" av "+tr.n*100+".";
+ if(tr.n>=10){
+  const best=Math.max(store.get("train",0),tr.sum);store.set("train",best);
+  text+=" Ferdig! Rekorden din er "+best+".";showNext("Ny treningsøkt");
+ }else showNext("Neste kast");
+ $("status3d").textContent=text;
+}
+
+// --- Turnering ---
+const LEVELS=["easy","medium","hard","expert"];
+function setLevel(){
+ $("botDifficulty").value=LEVELS[tour.stage];
+ $("effectStatus").textContent="Runde "+(tour.stage+1)+" av 4: bot på nivå "+BOT[LEVELS[tour.stage]].name+".";
+ $("modeName").textContent="Turnering mot bot";
+}
+const finish0=finishMatchThrow;
+finishMatchThrow=function(){
+ finish0();
+ if(!tour||!match||!match.done)return;
+ const won=match.total.A>match.total.B;tour.result=won;
+ if(!won){showNext("Prøv runden igjen");return}
+ if(tour.stage<3){showNext("Neste motstander");return}
+ store.set("trophies",store.get("trophies",0)+1);
+ $("status3d").textContent="🏆 Du vant turneringen! Pokaler: "+store.get("trophies",0)+".";
+ celebrate("🏆 MESTER!",0,TEE_Z,0xfacc15,400,1400);
+ showNext("Ny turnering");
+};
+$("nextBtn").onclick=()=>{
+ if(replay)stopReplay(true);
+ if(ch){const next=ch.stars&&hasNext()?ch.i+1:ch.i;return loadChallenge(next)}
+ if(tr)return tr.n>=10?startTrain():trainThrow();
+ if(tour&&match&&match.done){
+  if(tour.result)tour.stage=(tour.stage+1)%4;
+  setLevel();throwTeam="A";return startMatch();
+ }
+ nextEnd();
+};
+const reset0=$("resetShot3d").onclick;
+$("resetShot3d").onclick=()=>{
+ if(replay||trackedStone3d)return;
+ if(ch)return loadChallenge(ch.i);
+ if(tr)return startTrain();
+ history=[];frames=[];reset0();
+};
+
+// --- Modusvalg og opprydding ---
+function leaveExtras(){
+ stopReplay(false);leaveOnline();$("resetShot3d").hidden=false;
+ if(scene3d)clearMarks();
+ tour=ch=tr=null;ENDS=4;history=[];frames=[];
+ chWrap.hidden=true;savePanel.hidden=true;
+}
+const choose0=chooseMode;
+chooseMode=function(mode){
+ leaveExtras();choose0(mode);
+ if(mode==="setup"){savePanel.hidden=false;renderSaves()}
+};
+function openSolo(mode,title){
+ chooseMode("friends");stopMatch();clearSheet();gameMode=mode;
+ $("modeName").textContent=title;
+}
+$("cardChallenge").onclick=()=>{
+ if(!scene3d)return;
+ openSolo("challenge","Utfordringer");chWrap.hidden=false;$("resetShot3d").textContent="Prøv igjen";
+ const b=bestStars(),i=CHALLENGES.findIndex(q=>!b[q.id]);loadChallenge(Math.max(0,i));
+};
+$("cardTrain").onclick=()=>{
+ if(!scene3d)return;
+ openSolo("train","Treningsmodus");$("resetShot3d").textContent="Start treningen på nytt";startTrain();
+};
+$("cardTour").onclick=()=>{
+ if(!scene3d)return;
+ leaveExtras();ENDS=2;tour={stage:0};$("botDifficulty").value="easy";
+ choose0("bot");$("botDifficultyWrap").hidden=true;setLevel();
+};
+const home0=$("homeBtn").onclick;
+$("homeBtn").onclick=()=>{leaveExtras();home0()};
+const startEnd0=startEnd;startEnd=function(){stopReplay(false);history=[];frames=[];startEnd0()};
+const sync0=sync3D;sync3D=function(){stopReplay(false);history=[];frames=[];sync0()};
+
+// --- Lagre situasjoner ---
+const saves=()=>store.get("saves",[]);
+function saveCurrent(name){
+ if(replay||trackedStone3d){$("status3d").textContent="Vent til steinene ligger i ro.";return false}
+ if(!active3d.length){$("status3d").textContent="Ingen steiner å lagre.";return false}
+ const list=saves();
+ list.unshift({name:name||"Situasjon "+(list.length+1),stones:active3d.map(q=>({team:q.team,x:q.x,z:q.z,kind:q.kind})),
+  turn:throwTeam,colors:[teamA,teamB].map(t=>({hex:t.hex,threeHex:t.threeHex}))});
+ store.set("saves",list.slice(0,30));renderSaves();
+ $("status3d").textContent="Lagret «"+list[0].name+"». Du finner den under «Sett opp situasjon».";
+ return true;
+}
+function loadSave(s){
+ if(trackedStone3d||replay)return;
+ if(match)stopMatch();
+ clearSheet();history=[];frames=[];
+ Object.assign(teamA,s.colors[0]);Object.assign(teamB,s.colors[1]);
+ throwTeam=s.turn;updateTeamButtonLabels();
+ restoreStones(s.stones);active3d.forEach(q=>decorate(q.mesh,q.kind));
+ spawnPreview3D();$("status3d").textContent="Åpnet «"+s.name+"».";
+ $("stage").scrollIntoView({behavior:"smooth"});
+}
+function renderSaves(){
+ const box=$("saveList");box.innerHTML="";
+ if(!saves().length){box.textContent="Ingen lagrede ennå.";return}
+ saves().forEach((s,i)=>{
+  const row=el('<div class="row" style="align-items:center"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis"></span><button type="button" style="flex:0 0 auto">Åpne</button><button type="button" style="flex:0 0 auto">Slett</button></div>',box);
+  row.firstChild.textContent=s.name+" ("+s.stones.length+" steiner)";
+  const [open,del]=row.querySelectorAll("button");
+  open.onclick=()=>loadSave(s);
+  del.onclick=()=>{const l=saves();l.splice(i,1);store.set("saves",l);renderSaves()};
+ });
+}
+$("saveNew").onclick=()=>{if(saveCurrent($("saveName").value.trim()))$("saveName").value=""};
+$("saveBtn").onclick=()=>saveCurrent(gameMode==="setup"?$("saveName").value.trim():"");
+
+// --- Poengtavle ---
+let boardHtml="";
+const dot=t=>`<span style="color:${t==="A"?teamA.hex:teamB.hex}">●</span>`;
+function drawBoard(){
+ let h="";
+ if(ch){const q=CHALLENGES[ch.i],list=inCat(q.cat);h=`<b>${q.cat==="last"?q.name:"Utfordring "+(list.indexOf(ch.i)+1)+"/"+list.length}</b><br>${dot("A")} ett kast<br>Best: ${starText(bestStars()[q.id]||0)}`}
+ else if(tr)h=`<b>Trening</b><br>Kast ${Math.min(10,tr.n+(tr.judged?0:1))}/10<br>${tr.sum} poeng`;
+ else if(match){
+  const n=match.over?16:match.thrown+(trackedStone3d&&!replay?1:0);
+  const left=t=>8-(t===match.first?Math.ceil(n/2):Math.floor(n/2));
+  h=`<b style="font-size:11px">${dot("A")} ${match.total.A} – ${match.total.B} ${dot("B")}</b><br>${tour?"Runde "+(tour.stage+1)+"/4 · ":""}Omgang ${match.end}/${Math.max(ENDS,match.end)}<br>Igjen: ${dot("A")}${left("A")} ${dot("B")}${left("B")}`;
+ }else if(gameMode==="setup"){
+  const o=houseOrder();let n=0;while(n<o.length&&o[n].team===o[0].team)n++;
+  h=`<b>Situasjon</b><br>${o.length?dot(o[0].team)+" ligger med "+n:"Tomt bo"}`;
+ }
+ if(h!==boardHtml){boardHtml=h;board.innerHTML=h;board.hidden=!h}
+}
+function frameUi(){
+ drawBoard();
+ aimBox.hidden=gameMode==="setup";
+ if(netMode()){$("undoBtn").hidden=true;if(netWait())$("throw3dBtn").disabled=true}
+ $("undoBtn").hidden=!!(tour||ch||tr);
+ $("saveBtn").hidden=!!(ch||tr);
+ $("undoBtn").disabled=!canUndo();
+ $("replayBtn").disabled=!replay&&(!!trackedStone3d||frames.length<2);
+}
+
+const tick0=tick3D;
+tick3D=function(dt){
+ if(replay){replayTick(dt);soundFrame();frameUi();return}
+ const before=trackedStone3d;
+ if(tr&&tr.victim&&before&&tr.victim.x0===undefined){tr.victim.x0=tr.victim.x;tr.victim.z0=tr.victim.z}
+ tick0(dt);
+ if(before){
+  if(frames.length)frames.push(snapFrame(frames[frames.length-1].t+dt));
+  if(!trackedStone3d&&(ch||tr)){
+   if(preview3d){scene3d.remove(preview3d);preview3d=null}
+   ch?judgeChallenge(before):judgeTrain(before);
+  }
+ }
+ onlineTick(before);
+ soundFrame();frameUi();
+};
+const camera0=updateCamera3D;
+updateCamera3D=function(){camera0();if(replay)$("sweepBox").style.display="none"};
+const mini0=drawMini;
+drawMini=function(){
+ mini0();
+ if(!tr||!tr.target)return;
+ const c=$("mini"),w=c.clientWidth||92,h=c.clientHeight||170,top=BACKLINE_Z-0.4,k=Math.min(w/SHEET_W,h/(FAR_HOG_Z+0.4-top)),g=c.getContext("2d");
+ g.strokeStyle="#16a34a";g.lineWidth=2;g.beginPath();g.arc(w/2+tr.target.x*k,(tr.target.z-top)*k,0.4*k,0,Math.PI*2);g.stroke();
+};
+// --- Spill online (Firebase Realtime Database) ---
+let net=null, on=null; // on = pågående onlinekamp eller søk
+const SDK="https://www.gstatic.com/firebasejs/13.5.1/firebase-";
+const loadScript=src=>new Promise((ok,fail)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{s.remove();fail(new Error("Fikk ikke lastet "+src))};document.head.appendChild(s)});
+async function connectNet(){
+ if(net)return net;
+ if(window.__netAdapter)return net=window.__netAdapter;
+ for(const part of ["app","auth","database"])
+  if(!window.firebase||(part==="auth"&&!firebase.auth)||(part==="database"&&!firebase.database))await loadScript(SDK+part+"-compat.js");
+ if(!firebase.apps.length)firebase.initializeApp(window.FIREBASE_CONFIG);
+ const uid=(await firebase.auth().signInAnonymously()).user.uid;
+ return net=firebaseAdapter(firebase.database(),uid);
+}
+function firebaseAdapter(db,uid){
+ const ref=p=>db.ref(p);
+ return {uid,
+  get:async p=>(await ref(p).once("value")).val(),
+  set:(p,v)=>ref(p).set(v),
+  push:(p,v)=>ref(p).push(v),
+  tx:async(p,fn)=>{const r=await ref(p).transaction(fn,undefined,false);return r.committed},
+  watch:(p,cb)=>{const f=s=>cb(s.val());ref(p).on("value",f);return()=>ref(p).off("value",f)},
+  child:(p,cb)=>{const f=s=>cb(s.val());ref(p).on("child_added",f);return()=>ref(p).off("child_added",f)},
+  onDrop:p=>ref(p).onDisconnect().remove(),
+  keep:p=>ref(p).onDisconnect().cancel()
+ };
+}
+const code5=()=>Array.from({length:5},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.random()*32|0]).join("");
+const onlineMsg=t=>{$("onlineMsg").textContent=t};
+const panel=el('<div id="onlinePanel" hidden style="margin-top:12px"><button id="onRandom" type="button" class="success" style="width:100%;padding:13px">🎲 Tilfeldig motstander</button><button id="onCreate" type="button" style="width:100%;padding:13px;margin-top:8px">👥 Lag rom for en venn</button><div class="row" style="margin-top:8px"><input id="onCode" type="text" placeholder="Romkode" maxlength="5" autocapitalize="characters" autocomplete="off" style="flex:1;min-width:0;padding:11px;border-radius:9px;background:#243c50;color:#fff;border:1px solid #52718a;font-size:18px;text-transform:uppercase"><button id="onJoin" type="button" style="flex:0 0 auto">Bli med</button></div><p id="onlineMsg" style="font-weight:bold"></p><button id="onCancel" type="button" hidden style="width:100%">Avbryt</button></div>',$("homePanel"));
+el('<button class="mode-card" id="cardOnline" type="button"><strong>🌐 Spill online</strong><span>Mot en venn med romkode, eller mot en tilfeldig person.</span></button>',grid);
+
+netWait=()=>!!(on&&on.me&&(throwTeam!==on.me||on.awaiting||on.gone));
+netMode=()=>!!(on&&on.me);
+
+function setBusy(busy){["onRandom","onCreate","onJoin","onCode"].forEach(i=>$(i).disabled=busy);$("onCancel").hidden=!busy}
+function leaveOnline(){
+ if(!on)return;
+ const o=on;on=null;
+ o.off.forEach(f=>f());
+ if(net&&o.code){
+  if(o.queued){net.keep("queue");net.tx("queue",v=>v&&v.uid===net.uid?null:v)}
+  if(o.me)net.push("rooms/"+o.code+"/events",{by:o.me,t:"bye"});
+  net.set("rooms/"+o.code+"/here/"+net.uid,null);
+ }
+ setBusy(false);onlineMsg("");
+}
+async function begin(job){
+ if(!scene3d)return;
+ if(!window.FIREBASE_CONFIG&&!window.__netAdapter){onlineMsg("Onlinespill er ikke satt opp ennå: spillet mangler Firebase-oppsettet.");return}
+ leaveOnline();const me=on={off:[],queue:[],states:{},seq:0};setBusy(true);onlineMsg("Kobler til …");
+ try{await connectNet();if(on===me)await job(me)}
+ catch(e){if(on===me){leaveOnline();onlineMsg("Fikk ikke koblet til. Sjekk nettet og Firebase-oppsettet. ("+(e.code||e.message)+")")}}
+}
+const present=code=>{const p="rooms/"+code+"/here/"+net.uid;net.onDrop(p);return net.set(p,true)};
+async function makeRoom(o){
+ o.code=code5();
+ await net.set("rooms/"+o.code,{host:net.uid,created:Date.now()});
+ await present(o.code);
+ o.off.push(net.watch("rooms/"+o.code+"/guest",g=>{if(g&&on===o&&!o.me)startOnline(o,"A")}));
+ // kom tilbake etter at telefonen har sovet
+ const again=()=>{if(on===o&&!document.hidden){present(o.code);if(o.queued&&!o.me)enqueue(o)}};
+ document.addEventListener("visibilitychange",again);o.off.push(()=>document.removeEventListener("visibilitychange",again));
+}
+async function joinRoom(o,code){
+ const room=await net.get("rooms/"+code);
+ if(on!==o)return false;
+ if(!room||!room.host||room.host===net.uid||!(room.here&&room.here[room.host]))return false;
+ o.code=code;
+ if(!await net.tx("rooms/"+code+"/guest",v=>v===null||v===net.uid?net.uid:undefined))return false;
+ if(on!==o)return false;
+ await present(code);startOnline(o,"B");return true;
+}
+async function enqueue(o){
+ net.onDrop("queue");
+ await net.tx("queue",v=>v===null||v.uid===net.uid?{uid:net.uid,code:o.code}:undefined);
+}
+async function findRandom(o){
+ for(let attempt=0;attempt<4&&on===o;attempt++){
+  let other=null;
+  await net.tx("queue",v=>{if(v&&v.uid!==net.uid){other=v;return null}other=null;return v});
+  if(on!==o)return;
+  if(!other)break;
+  if(await joinRoom(o,String(other.code)))return;
+ }
+ if(on!==o)return;
+ await makeRoom(o);o.queued=true;await enqueue(o);
+ if(on===o&&!o.me)onlineMsg("Venter på en motstander … La denne siden være åpen.");
+}
+$("cardOnline").onclick=()=>{$("onlinePanel").hidden=!$("onlinePanel").hidden;if(!$("onlinePanel").hidden)$("onlinePanel").scrollIntoView({behavior:"smooth"})};
+$("onRandom").onclick=()=>begin(findRandom);
+$("onCreate").onclick=()=>begin(async o=>{await makeRoom(o);if(on===o&&!o.me)onlineMsg("Romkode: "+o.code+". Send den til en venn. Venter …")});
+$("onJoin").onclick=()=>{
+ const code=$("onCode").value.trim().toUpperCase();
+ if(!/^[A-Z2-9]{5}$/.test(code)){onlineMsg("Koden har fem tegn.");return}
+ begin(async o=>{if(!await joinRoom(o,code)&&on===o){leaveOnline();onlineMsg("Fant ikke et ledig rom med koden "+code+".")}});
+};
+$("onCancel").onclick=()=>leaveOnline();
+
+function startOnline(o,me){
+ if(o.queued){net.keep("queue");o.queued=false}
+ const keepOn=o;on=null;chooseMode("friends");on=keepOn; // chooseMode rydder, derfor settes kampen etterpå
+ o.me=me;onlineMsg("");setBusy(false);$("onlinePanel").hidden=true;
+ throwTeam="A";startMatch();
+ $("modeName").textContent="Online";$("resetShot3d").hidden=true;
+ $("effectStatus").textContent="Du spiller "+teamName(me)+(me==="A"?" og kaster først.":" og har siste stein.");
+ const other=me==="A"?"guest":"host";
+ net.get("rooms/"+o.code+"/"+other).then(uid=>{
+  if(on!==o||!uid)return;
+  let seen=false,timer=0;
+  o.off.push(net.watch("rooms/"+o.code+"/here/"+uid,v=>{
+   clearTimeout(timer);
+   if(v){seen=true;if(o.lost){o.lost=false;$("effectStatus").textContent="Motstanderen er tilbake."}}
+   else if(seen)timer=setTimeout(()=>{if(on===o){o.lost=true;$("effectStatus").textContent="Motstanderen har mistet forbindelsen. Venter …"}},3000);
+  }));
+ });
+ o.off.push(net.child("rooms/"+o.code+"/events",m=>{if(on===o&&m&&m.by!==me)receive(m)}));
+}
+const send=m=>net.push("rooms/"+on.code+"/events",{by:on.me,...m});
+const num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
+function receive(m){
+ if(m.t==="bye"){on.gone=true;$("status3d").textContent="Motstanderen forlot kampen. Trykk «Til hovedmenyen».";$("effectStatus").textContent="Kampen er slutt.";showNext("");return}
+ if(m.t==="sweep"){if(m.n===on.seq&&on.remote)sweepMode3d=["none","both","anti","with"].includes(m.m)?m.m:"none";return}
+ if(m.t==="state"){on.states[m.n]=m.s;return}
+ if(m.t==="throw"||m.t==="next")on.queue.push(m);
+}
+function applyState(json){
+ let s;try{s=JSON.parse(json)}catch(e){return}
+ stopReplay(false);clearSheet();
+ const stones=(Array.isArray(s.stones)?s.stones:[]).slice(0,16).filter(q=>q&&(q.team==="A"||q.team==="B")&&Number.isFinite(q.x)&&Number.isFinite(q.z));
+ restoreStones(stones.map(q=>({team:q.team,x:q.x,z:q.z})));
+ const k=s.match||{};
+ Object.assign(match,{thrown:num(k.thrown,0,16),end:num(k.end,1,99),total:{A:num(k.total?.A,0,999),B:num(k.total?.B,0,999)},
+  first:k.first==="B"?"B":"A",scorer:k.scorer==="A"||k.scorer==="B"?k.scorer:null,over:!!k.over,done:!!k.done});
+ throwTeam=s.turn==="B"?"B":"A";updateTeamButtonLabels();
+ if(match.over){
+  showNext(match.done?"Ny kamp":"Neste omgang");
+  $("status3d").textContent=(match.done?"Kampen er ferdig: ":"Omgangen er ferdig: ")+teamName("A")+" "+match.total.A+" – "+match.total.B+" "+teamName("B")+".";
+ }else{showNext("");spawnPreview3D();$("status3d").textContent=matchStatus("")}
+}
+function onlineTick(before){
+ const o=on;if(!o||!o.me)return;
+ if(o.remote){
+  if(trackedStone3d&&!replay&&!(o.states[o.seq]&&Date.now()-o.since>30000))return;
+  if(o.states[o.seq]){applyState(o.states[o.seq]);o.remote=false;o.awaiting=false}
+  return;
+ }
+ if(o.mine){
+  if(trackedStone3d){if(sweepMode3d!==o.sweep){o.sweep=sweepMode3d;send({t:"sweep",n:o.seq,m:o.sweep})}return}
+  o.mine=false;
+  send({t:"state",n:o.seq,s:JSON.stringify({stones:active3d.map(q=>({team:q.team,x:q.x,z:q.z})),turn:throwTeam,
+   match:{thrown:match.thrown,end:match.end,total:match.total,first:match.first,scorer:match.scorer,over:match.over,done:match.done}})});
+ }
+ const m=o.queue[0];if(!m)return;
+ if(replay)stopReplay(true);
+ if(trackedStone3d)return;
+ if(m.t==="next"){
+  if(match.over&&match.end===m.end){o.queue.shift();nextEnd()}
+  else if(match.end>m.end||(!match.over&&match.thrown===0))o.queue.shift();
+  return;
+ }
+ o.queue.shift();o.seq=m.n;o.remote=true;o.awaiting=true;o.since=Date.now();
+ sweepMode3d="none";$("curl").value=num(m.curl,-100,100);
+ const x=num(m.x,-1,1),z=num(m.z,-1,1),len=Math.hypot(x,z)||1;
+ launch3DWithParams(num(m.power,0.1,1),{x:x/len,z:z/len});
+}
+const launchLocal=launch3DWithParams;
+launch3DWithParams=function(power,dir){
+ if(!netMode())return launchLocal(power,dir);
+ const o=on,theirs=o.remote;
+ if(!theirs&&(netWait()||trackedStone3d||(match&&match.over)))return;
+ const curl=Number($("curl").value);
+ launchLocal(power,dir);
+ if(!theirs&&trackedStone3d){o.seq++;o.mine=true;o.sweep="none";send({t:"throw",n:o.seq,power,x:dir.x,z:dir.z,curl})}
+};
+
+window.__online=()=>on;
+window.__extras={CHALLENGES,state:()=>({tour,ch,tr,history,frames,replay,ENDS})};
+})();
+</script>
+</body>
+</html>
